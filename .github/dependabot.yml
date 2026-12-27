@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Keeps the Actions in .github/workflows current. Add the stack's package ecosystem
+  # (npm, nuget, pip, ...) during template setup.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

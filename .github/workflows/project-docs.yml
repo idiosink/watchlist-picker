@@ -1,0 +1,23 @@
+name: Project docs
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Test document tooling
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Check project documents
+        run: python3 scripts/project_docs.py check
+      - name: Check agent skills
+        run: python3 scripts/agent_skills.py check

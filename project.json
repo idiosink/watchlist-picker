@@ -1,0 +1,14 @@
+{
+  "template": true,
+  "name": "Project name",
+  "summary": "What this project does and who it serves.",
+  "audience": "Who uses it.",
+  "stack": "Languages, frameworks, and infrastructure.",
+  "commands": {
+    "install": "",
+    "run": "",
+    "test": "",
+    "lint": "",
+    "build": ""
+  }
+}
