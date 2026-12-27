@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchlist Picker</title>
+  <meta name="description" content="Spin the reel and watch what it lands on.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#2b0d14">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Watchlist Picker</h1>
+      <button id="sound" class="quiet" type="button">Sound on</button>
+    </header>
+
+    <main>
+      <div id="reel" class="reel" data-state="rest" aria-hidden="true">
+        <ul id="strip" class="strip"></ul>
+        <div class="marker"></div>
+      </div>
+
+      <div class="result" role="status">
+        <p id="headline" class="headline"></p>
+        <p class="detail"><span id="detail"></span> <a id="link" target="_blank" rel="noopener" hidden>See it on Letterboxd</a></p>
+      </div>
+
+      <div class="controls">
+        <button id="main" class="primary" type="button" hidden>Pick a film</button>
+        <label id="shorter-option" class="option" hidden>
+          <input id="shorter" type="checkbox">
+          <span>Shorter film <small>under 2 hours</small></span>
+        </label>
+      </div>
+      <p id="note" class="note" role="status"></p>
+    </main>
+
+    <footer>
+      <img src="/tmdb.svg" alt="TMDB" width="108" height="14">
+      <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    </footer>
+  </div>
+</body>
+</html>

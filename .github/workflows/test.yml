@@ -21,3 +21,24 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+
+  vercel:
+    name: Vercel build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      # Builds the deployment offline, against a stand-in project, so a broken
+      # vercel.json fails here rather than on deploy. Nothing is uploaded.
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/vercel" --no-audit --no-fund vercel@60
+          mkdir -p .vercel
+          echo '{"projectId":"prj_ci","orgId":"team_ci","settings":{"framework":null}}' > .vercel/project.json
+          "$RUNNER_TEMP/vercel/node_modules/.bin/vercel" build --yes
+          test -f .vercel/output/functions/api/films.func/server/letterboxd.js
+          test -f .vercel/output/static/index.html
+          test ! -e .vercel/output/static/server
+        env:
+          VERCEL_TELEMETRY_DISABLED: '1'
