@@ -18,7 +18,7 @@ A reroll spins again. An optional "shorter film" checkbox beside it limits that 
 
 ## Boundaries
 
-- One fixed list, chosen by Sam. Visitors cannot enter a list of their own.
+- One fixed list, chosen by Sam. Its link is a setting, not a line in this public repository. Letting visitors enter their own list has not been asked for.
 - Covers and runtimes come from TMDB, not Letterboxd. Letterboxd's list pages carry titles and links only, and its poster lookup sits behind a bot check, which this project does not work around.
 - Reading the list page is unofficial: Letterboxd can change its markup or block the reader at any time. Tests use saved or made-up pages, never the live site.
 - The animation gets a demo for Sam to approve before it is built.
