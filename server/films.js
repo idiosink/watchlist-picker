@@ -6,12 +6,17 @@ const LOOKUPS_AT_ONCE = 8; // TMDB allows about 40 requests a second
 const LOOKUPS_DEADLINE_MS = 20_000; // for the whole list; 62 films take about 2 seconds
 const PICTURES_AT_ONCE = 8; // more, and TMDB's picture server leaves some hanging
 const COLOURS_DEADLINE_MS = 8_000; // for the whole list; 62 posters take about half a second
-const HOUR = 3600;
 
 // How long each kind of answer is reused, in seconds.
-const KEPT_FOR = HOUR;
+const KEPT_FOR = 5 * 60; // so a change to the list shows up within this
 const PARTIAL_KEPT_FOR = 60;
 const FAILURE_KEPT_FOR = 5;
+
+// How much longer Vercel may bring out an old answer when a fresh one fails
+// (https://vercel.com/docs/caching/cache-control-headers). Not
+// `stale-while-revalidate`: that hands the first visitor after a quiet spell the
+// old list every time.
+const SPARE_KEPT_FOR = 24 * 3600;
 
 async function mapWithLimit(items, limit, work) {
   const results = new Array(items.length);
@@ -83,7 +88,7 @@ export async function loadFilms({
 async function attempt(load) {
   try {
     const { tryAgainSoon = false, ...body } = await load();
-    return { status: 200, body, partial: tryAgainSoon, keepFor: tryAgainSoon ? PARTIAL_KEPT_FOR : KEPT_FOR };
+    return { status: 200, body, keepFor: tryAgainSoon ? PARTIAL_KEPT_FOR : KEPT_FOR };
   } catch (error) {
     console.error(error);
     const message = error instanceof AppError ? error.message : 'Something went wrong loading the list.';
@@ -110,10 +115,9 @@ export function createFilmsEndpoint(load, now = Date.now) {
       latest = entry;
     }
     const entry = latest;
-    const { status, body, partial } = await entry.result;
+    const { status, body } = await entry.result;
     if (status !== 200) return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
     const left = Math.max(1, Math.round((entry.until - now()) / 1000));
-    const stale = partial ? '' : `, stale-while-revalidate=${24 * HOUR}`;
-    return Response.json(body, { headers: { 'Cache-Control': `public, max-age=0, s-maxage=${left}${stale}` } });
+    return Response.json(body, { headers: { 'Cache-Control': `public, max-age=0, s-maxage=${left}, stale-if-error=${SPARE_KEPT_FOR}` } });
   };
 }

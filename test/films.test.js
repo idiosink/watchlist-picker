@@ -35,11 +35,13 @@ const hang = (url, { signal }) => new Promise((_, reject) => {
 
 test.beforeEach((t) => t.mock.method(console, 'error', () => {}));
 
-test('answers with every film on the list, cached for an hour', async () => {
+test('answers with every film on the list, kept for five minutes', async () => {
   const fetchFn = fakeFetch({ [listUrl]: twoFilms, ...alien, ...heat, ...pictures });
   const response = await ask(() => loadFilms({ listUrl, token: 'secret', fetchFn }));
   assert.equal(response.status, 200);
-  assert.match(response.headers.get('cache-control'), /s-maxage=3600/);
+  // After five minutes a visitor waits for the new list. Vercel may only bring out
+  // the old one, for up to a day, when the new one can't be had.
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=0, s-maxage=300, stale-if-error=86400');
   const asked = (host) => fetchFn.calls.filter(({ url }) => new URL(url).host === host).map(({ options }) => JSON.stringify(options.headers ?? {}));
   assert.ok(asked('api.themoviedb.org').every((headers) => headers.includes('secret')));
   assert.equal(asked('image.tmdb.org').length, 2);
@@ -59,7 +61,7 @@ test('answers with every film on the list, cached for an hour', async () => {
 test('a poster that cannot be read costs only its colour, and is tried again within a minute', async () => {
   const fetchFn = fakeFetch({ [listUrl]: twoFilms, ...alien, ...heat, ...pictures, [smallPosterUrl('/alien.jpg')]: { status: 503 } });
   const response = await ask(() => loadFilms({ listUrl, token: 't', fetchFn }));
-  assert.match(response.headers.get('cache-control'), /s-maxage=60$/);
+  assert.match(response.headers.get('cache-control'), /s-maxage=60, stale-if-error=86400$/);
   const { films, incomplete } = await response.json();
   assert.equal(incomplete, false, 'nothing the visitor needs warning about');
   assert.deepEqual([films[0].runtime, films[0].poster, films[0].colour], [117, '/alien.jpg', null]);
@@ -89,7 +91,7 @@ test('one failed lookup keeps the film, says so, and is retried within a minute'
   assert.equal(body.incomplete, true);
   assert.deepEqual(body.films.map(({ title, runtime }) => [title, runtime]), [['Alien', 117], ['Heat', null]]);
   assert.deepEqual([body.films[1].directors, body.films[1].cast, body.films[1].colour], [[], [], null]);
-  assert.match(response.headers.get('cache-control'), /s-maxage=60$/);
+  assert.match(response.headers.get('cache-control'), /s-maxage=60, stale-if-error=86400$/);
 });
 
 test('failures are explained and never cached', async () => {
@@ -134,19 +136,30 @@ test('a key pasted with a line break is refused, and never reaches the logs', as
   assert.equal(fetchFn.calls.find(({ url }) => url.includes('api.themoviedb.org')).options.headers.Authorization, 'Bearer abc');
 });
 
-test('visits share one load for an hour, and extra text in the address gets nothing', async () => {
+test('a change to the list shows after five minutes, and visits before that share one load', async () => {
   let time = 0;
   let loads = 0;
-  const endpoint = createFilmsEndpoint(async () => ({ films: [(loads += 1)], incomplete: false }), () => time);
+  let list = ['Alien', 'Heat'];
+  const endpoint = createFilmsEndpoint(async () => {
+    loads += 1;
+    if (!list) throw new Error('down');
+    return { films: list, incomplete: false };
+  }, () => time);
+  const films = async (response) => (await response.json()).films;
   await Promise.all([endpoint(request()), endpoint(request())]);
-  time = 3599_000;
+  list = ['Heat', 'Ronin'];
+  time = 299_000;
   const late = await endpoint(request());
+  assert.deepEqual(await films(late), ['Alien', 'Heat']);
   assert.equal(loads, 1);
-  assert.match(late.headers.get('cache-control'), /s-maxage=1,/);
-  assert.equal((await endpoint(request('?x=1'))).status, 404);
-  time = 3600_000;
-  await endpoint(request());
+  assert.match(late.headers.get('cache-control'), /s-maxage=1,/, 'Vercel keeps it only for the time left');
+  assert.equal((await endpoint(request('?x=1'))).status, 404, 'extra text in the address gets nothing');
+  time = 300_000;
+  assert.deepEqual(await films(await endpoint(request())), ['Heat', 'Ronin']);
   assert.equal(loads, 2);
+  list = null;
+  time = 600_000;
+  assert.equal((await endpoint(request())).status, 502, 'an error, so Vercel knows to bring out its old copy');
 });
 
 test('a failure is reused for five seconds, then tried again', async () => {
