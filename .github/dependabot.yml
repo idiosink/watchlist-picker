@@ -1,8 +1,12 @@
 version: 2
 updates:
-  # Keeps the Actions in .github/workflows current. Add the stack's package ecosystem
-  # (npm, nuget, pip, ...) during template setup.
+  # Keeps the Actions in .github/workflows current.
   - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  # Keeps the lint tools in package.json current.
+  - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly

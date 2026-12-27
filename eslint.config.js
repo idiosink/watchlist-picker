@@ -1,0 +1,17 @@
+import js from '@eslint/js';
+import globals from 'globals';
+
+// Recommended rules only: this catches mistakes (undefined names, unused
+// variables, unreachable code), not style. Formatting is left to review.
+export default [
+  { ignores: ['.claude/', '.vercel/', 'node_modules/'] },
+  js.configs.recommended,
+  {
+    files: ['server/**', 'api/**', 'scripts/**', 'test/**', '*.js'],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['public/**'],
+    languageOptions: { globals: globals.browser },
+  },
+];

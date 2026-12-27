@@ -1,13 +1,19 @@
 <!-- project-docs:start -->
-# Project name
+# Watchlist Picker
 
-This is a starting point for a new project. In the first agent session, describe the project and its users. The agent fills `project.json` and `CONTEXT.md`, runs `scripts/project_docs.py sync` with a Python 3 interpreter, adds stack-specific checks, and opens a setup PR. In a new repository, the docs check fails until that setup is complete.
+Picks a film to watch from one public Letterboxd list, with a CS:GO-style case opening that spins through the covers and stops on the pick.
 
-`AGENTS.md` is the working contract. `CONTEXT.md` holds product intent and architecture. Generated sections in all three files come from `project.json`; the script leaves other prose alone.
+**For:** Sam, choosing something to watch from the list.
 
-`docs/workflow.md` shows how a change moves from idea to merge and which skill runs each step. The skills themselves are in `.agents/skills/`.
+## Running it
+
+**Stack:** Plain JavaScript on Node 24 with no framework, hosted on Vercel, ESLint, Node's built-in test runner.
+
+- **Install:** `npm ci`
+- **Test:** `npm test`
+- **Lint:** `npm run lint`
 <!-- project-docs:end -->
 
 ## Usage
 
-Describe the main user workflow here. Remove this guidance during setup.
+There is nothing to open yet: the project is set up and the app is not built. `CONTEXT.md` describes what it will do.

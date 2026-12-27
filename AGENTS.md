@@ -21,7 +21,10 @@ Read the current file before editing it. Verify claims against code and current 
 Update `README.md` when setup or user-visible behavior changes. Update `CONTEXT.md` when intent, constraints, components, data flow, or external integrations change. Add a decision record when a consequential choice would otherwise be hard to reconstruct. Change `project.json` when the stack or commands change, then run `scripts/project_docs.py sync` with a Python 3 interpreter and `scripts/project_docs.py check` with a Python 3 interpreter. The script owns only marked sections; write the rest from evidence in the repo. Do not add routine progress or session notes to permanent context.
 
 <!-- project-docs:start -->
-_Project checks are filled during setup._
+## Project checks
+
+- **Test:** `npm test`
+- **Lint:** `npm run lint`
 <!-- project-docs:end -->
 
 ## How a change moves
