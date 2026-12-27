@@ -1,7 +1,7 @@
 import { buildReel, choose } from './picker.js';
 import { createCover } from './cover.js';
 
-const EDGE = 7; // covers either side of the marker, enough for a very wide screen
+const EDGE = 12; // covers either side of the marker, enough for a screen 5,000 pixels wide
 const TRAVEL = 46; // covers that pass the marker in one spin
 const SPIN_MS = 6800;
 const SETTLE_MS = 420;

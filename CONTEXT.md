@@ -27,7 +27,7 @@ A reroll spins again. An optional "shorter film" checkbox beside it limits that 
 
 The page in `public/` asks one Vercel function, `api/films.js`, for the whole list, and does the picking and the animation itself.
 
-The function reads every page of the Letterboxd list (`server/letterboxd.js`), then finds each film on TMDB by title and year (`server/tmdb.js`). Anything short of a clear match gets no cover and no runtime, because a wrong film is worse than a plain cover. Vercel keeps a complete answer for an hour and a partial one for a minute. The TMDB key stays on the server.
+The function reads every page of the Letterboxd list (`server/letterboxd.js`), then finds each film on TMDB by title and year (`server/tmdb.js`). Anything short of a clear match gets no cover and no runtime, because a wrong film is worse than a plain cover. A complete answer is kept for an hour and a partial one for a minute, both by Vercel's cache and in the function's own memory, so repeated requests can't use up the other sites' limits. The TMDB key stays on the server.
 
 `public/picker.js` holds the rules for choosing, apart from anything visual. `server/local.js` runs the same app on this computer, with the headers from `vercel.json`.
 

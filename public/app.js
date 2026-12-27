@@ -75,7 +75,9 @@ async function spin() {
   const shorterOnly = given.size > 0 && $('shorter').checked;
   const options = candidates(films, given, shorterOnly);
   if (options.length === 0) {
-    showNote("No films under 2 hours left that you haven't had. Untick 'Shorter film' to keep going.");
+    showNote(hasMissingDetails
+      ? "No more films known to be under 2 hours, but some runtimes didn't load. Reload the page in a minute to get them."
+      : "No films under 2 hours left that you haven't had. Untick 'Shorter film' to keep going.");
     return;
   }
 

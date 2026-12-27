@@ -41,6 +41,15 @@ test('never follows a next page off Letterboxd', async () => {
   assert.equal(fetchFn.calls.length, 1);
 });
 
+test('says so when a list is too long, rather than leaving films out', async () => {
+  const names = Array.from({ length: 501 }, (_, index) => [`film-${index}`, `Film ${index} (2000)`]);
+  await assert.rejects(readList(LIST, fakeFetch({ [LIST]: { body: listPage(names) } })), /too long.*500/);
+
+  const endless = fakeFetch({ [LIST]: { body: listPage([['alien', 'Alien (1979)']], '/someone/list/films/') } });
+  await assert.rejects(readList(LIST, endless), /too long/);
+  assert.equal(endless.calls.length, 20);
+});
+
 test('refuses an address that is not Letterboxd, without fetching it', async () => {
   const fetchFn = fakeFetch({});
   for (const url of ['https://example.com/list/', 'http://letterboxd.com/a/list/b/', 'nonsense']) {

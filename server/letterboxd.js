@@ -2,7 +2,8 @@ import { AppError } from './app-error.js';
 
 const LIST_HOSTS = new Set(['letterboxd.com', 'www.letterboxd.com', 'boxd.it']);
 const PAGE_HOSTS = new Set(['letterboxd.com', 'www.letterboxd.com']);
-const MAX_PAGES = 20; // 100 films a page
+const MAX_FILMS = 500; // about as many as TMDB can look up before the time limit
+const MAX_PAGES = 20; // a list page holds 100 films, a watchlist page 28
 const TIMEOUT_MS = 10_000;
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -56,13 +57,16 @@ export async function readList(listUrl, fetchFn = fetch) {
 
   const films = new Map();
   let url = listUrl;
-  for (let page = 1; url && page <= MAX_PAGES; page += 1) {
+  for (let page = 1; url; page += 1) {
     const result = await fetchPage(url, fetchFn);
     const parsed = parseListPage(result.html);
     for (const film of parsed.films) films.set(film.slug, film);
 
     const next = parsed.next && new URL(parsed.next, result.url);
-    url = next && PAGE_HOSTS.has(next.hostname) ? next.href : null;
+    url = next && next.protocol === 'https:' && PAGE_HOSTS.has(next.hostname) ? next.href : null;
+    if (films.size > MAX_FILMS || (url && page === MAX_PAGES)) {
+      throw new AppError(`That list is too long. This app handles up to ${MAX_FILMS} films.`);
+    }
   }
   if (films.size === 0) {
     throw new AppError('No films could be read from the list. It may be empty, or Letterboxd may have changed its page.');

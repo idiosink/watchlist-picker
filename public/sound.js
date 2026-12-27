@@ -10,6 +10,15 @@ function remembered() {
   }
 }
 
+// A very short burst of noise, like a pawl on a wheel.
+function createClick(context) {
+  const length = Math.round(context.sampleRate * 0.018);
+  const buffer = context.createBuffer(1, length, context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < length; i += 1) samples[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 6;
+  return buffer;
+}
+
 export function createSound() {
   let on = remembered();
   let context = null;
@@ -18,14 +27,13 @@ export function createSound() {
   // Browsers only allow sound after a click, so this runs from one.
   function wake() {
     if (!on) return;
-    if (!context) {
-      context = new AudioContext();
-      const length = Math.round(context.sampleRate * 0.018);
-      click = context.createBuffer(1, length, context.sampleRate);
-      const samples = click.getChannelData(0);
-      for (let i = 0; i < length; i += 1) samples[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 6;
+    try {
+      context ??= new AudioContext();
+      click ??= createClick(context);
+      context.resume().catch(() => {});
+    } catch {
+      context = null; // Some browsers turn sound off entirely. The spin still works.
     }
-    context.resume();
   }
 
   function tick() {

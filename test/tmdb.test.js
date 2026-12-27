@@ -43,6 +43,28 @@ test('finds a film TMDB dates later than its festival year, and ignores reissues
   assert.equal((await lookUp(reissue)).runtime, null);
 });
 
+test('of two releases, takes the one nearest the year on the list', async () => {
+  const fetchFn = fakeFetch({
+    [searchUrl('Twice', 2006)]: NOTHING,
+    [searchUrl('Twice', 2006, { year: 2006 })]: found(
+      { id: 1, title: 'Twice', release_date: '2009-01-01', vote_count: 900 },
+      { id: 2, title: 'Twice', release_date: '2007-01-01', vote_count: 3 },
+    ),
+    [detailsUrl(2)]: details(88),
+  });
+  assert.equal((await lookUpFilm({ title: 'Twice', year: 2006 }, { token: 't', fetchFn })).runtime, 88);
+});
+
+test('two films with one title and year: takes the far better known, or neither', async () => {
+  const lookUp = (votes, otherVotes) => lookUpFilm({ title: 'Alone', year: 2020 }, { token: 't', fetchFn: fakeFetch({
+    [searchUrl('Alone', 2020)]: found({ id: 2, title: 'Alone', vote_count: otherVotes }, { id: 1, title: 'Alone', vote_count: votes }),
+    [detailsUrl(1)]: details(98),
+  }) });
+  assert.equal((await lookUp(20000, 9)).runtime, 98);
+  assert.equal((await lookUp(1200, 900)).runtime, null);
+  assert.equal((await lookUp(0, 0)).runtime, null);
+});
+
 test('a film with no year is matched only when one film has that title', async () => {
   const lookUp = (...results) => lookUpFilm({ title: 'Someday', year: null }, { token: 't', fetchFn: fakeFetch({
     [searchUrl('Someday', null, {})]: found(...results),

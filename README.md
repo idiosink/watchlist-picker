@@ -34,6 +34,8 @@ On Vercel, import the repository and leave every build option as it is.
 
 ### Good to know
 
-- A change to the list shows up within about an hour, because Vercel keeps each answer that long. The first visit after a quiet day can still show the older list once.
+- A change to the list shows up within about an hour, because each answer is kept that long. The first visit after a quiet spell can still show the older list once.
+- A film shows a printed cover and "Runtime unknown" when TMDB has no clear match, for example two equally known films with the same title and year.
+- The list can hold up to 500 films. A longer one gets a message, not a partial list.
 - If the page says Letterboxd refused, Letterboxd is blocking the server. The app doesn't try to get around that.
 - The tests drive Google Chrome, which has to be installed. They never contact Letterboxd or TMDB.
