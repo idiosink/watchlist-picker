@@ -1,9 +1,11 @@
 import { AppError } from './app-error.js';
 import { readList } from './letterboxd.js';
-import { lookUpFilm, UNKNOWN } from './tmdb.js';
+import { lookUpFilm, readPosterColour, UNKNOWN } from './tmdb.js';
 
-const LOOKUPS_AT_ONCE = 10; // TMDB allows about 40 requests a second
+const LOOKUPS_AT_ONCE = 8; // TMDB allows about 40 requests a second
 const LOOKUPS_DEADLINE_MS = 20_000; // for the whole list; 62 films take about 2 seconds
+const PICTURES_AT_ONCE = 8; // more, and TMDB's picture server leaves some hanging
+const COLOURS_DEADLINE_MS = 8_000; // for the whole list; 62 posters take about half a second
 const HOUR = 3600;
 
 // How long each kind of answer is reused, in seconds.
@@ -25,7 +27,31 @@ async function mapWithLimit(items, limit, work) {
   return results;
 }
 
-export async function loadFilms({ listUrl, token: pastedToken, fetchFn = fetch, deadlineMs = LOOKUPS_DEADLINE_MS }) {
+// Adds the colour each poster is shown on. A film can do without one, so this has
+// its own time limit, after every film's details are in.
+async function addColours(films, { fetchFn, deadlineMs }) {
+  const deadline = AbortSignal.timeout(deadlineMs);
+  let failures = 0;
+  const coloured = await mapWithLimit(films, PICTURES_AT_ONCE, async (film) => {
+    if (!film.poster) return { ...film, colour: null };
+    try {
+      return { ...film, colour: await readPosterColour(film.poster, { fetchFn, deadline }) };
+    } catch (error) {
+      failures += 1;
+      console.error(`No colour for poster ${film.poster}: ${error.message}`);
+      return { ...film, colour: null };
+    }
+  });
+  return { coloured, missed: failures > 0 };
+}
+
+export async function loadFilms({
+  listUrl,
+  token: pastedToken,
+  fetchFn = fetch,
+  deadlineMs = LOOKUPS_DEADLINE_MS,
+  coloursDeadlineMs = COLOURS_DEADLINE_MS,
+}) {
   const token = pastedToken?.trim();
   if (!listUrl) throw new AppError("The app isn't set up yet: LETTERBOXD_LIST_URL is missing.");
   if (!token) throw new AppError("The app isn't set up yet: TMDB_READ_TOKEN is missing.");
@@ -48,13 +74,16 @@ export async function loadFilms({ listUrl, token: pastedToken, fetchFn = fetch, 
     }
   });
   if (failures === films.length) throw new AppError("TMDB didn't answer, so there are no posters or runtimes.");
-  return { films, incomplete: failures > 0 };
+  const { coloured, missed } = await addColours(films, { fetchFn, deadlineMs: coloursDeadlineMs });
+  // `incomplete` is what the page warns about. A missing colour isn't worth a
+  // warning, only a fresh try soon.
+  return { films: coloured, incomplete: failures > 0, tryAgainSoon: failures > 0 || missed };
 }
 
 async function attempt(load) {
   try {
-    const body = await load();
-    return { status: 200, body, keepFor: body.incomplete ? PARTIAL_KEPT_FOR : KEPT_FOR };
+    const { tryAgainSoon = false, ...body } = await load();
+    return { status: 200, body, partial: tryAgainSoon, keepFor: tryAgainSoon ? PARTIAL_KEPT_FOR : KEPT_FOR };
   } catch (error) {
     console.error(error);
     const message = error instanceof AppError ? error.message : 'Something went wrong loading the list.';
@@ -81,10 +110,10 @@ export function createFilmsEndpoint(load, now = Date.now) {
       latest = entry;
     }
     const entry = latest;
-    const { status, body } = await entry.result;
+    const { status, body, partial } = await entry.result;
     if (status !== 200) return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
     const left = Math.max(1, Math.round((entry.until - now()) / 1000));
-    const stale = body.incomplete ? '' : `, stale-while-revalidate=${24 * HOUR}`;
+    const stale = partial ? '' : `, stale-while-revalidate=${24 * HOUR}`;
     return Response.json(body, { headers: { 'Cache-Control': `public, max-age=0, s-maxage=${left}${stale}` } });
   };
 }

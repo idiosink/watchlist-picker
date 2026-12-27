@@ -29,6 +29,7 @@ export function createReel(strip) {
     const [view, place] = [strip, spot].map((element) => element.getBoundingClientRect());
     left = place.left - view.left;
     width = place.width;
+    if (!width) return;
     reach = Math.ceil((view.width - left) / width);
     const needed = Math.ceil(view.width / width) + 3;
     if (frames.length === needed) return;

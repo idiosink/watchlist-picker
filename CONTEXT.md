@@ -16,7 +16,7 @@ Choosing what to watch from a long list is slow, so the app chooses. It reads on
 
 The look is Sam's choice, settled on mockups: stylish but retro, after Kurosawa and Criterion rather than a game. Posters run edge to edge in black and white, Japanese ones where they exist. One wipe turns the screen into the pick's own colour, and a reroll wipes it back. It is silent. The reel peaks at about 4 posters a second, because 9 was dizzying (`SPIN` in `public/reel.js`).
 
-A reroll spins again. An optional "shorter film" checkbox beside it limits that reroll to films under 2 hours. A reroll never repeats a film.
+A reroll spins again. An optional "shorter film" checkbox beside the button limits the pick to films under 2 hours. A reroll never repeats a film.
 
 ## Boundaries
 

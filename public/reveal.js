@@ -1,6 +1,6 @@
 import { createCover } from './cover.js';
 import { clamp, pause } from './motion.js';
-import { formatRuntime, nameList } from './words.js';
+import { formatFacts, nameList } from './words.js';
 
 // The pick in colour. One line wipes across the screen from left to right: behind
 // it the black and white reel becomes the film's own colour, with the poster in
@@ -21,7 +21,7 @@ export function createReveal(screen, foot) {
   const directors = find('#directors');
   const cast = find('#cast');
   const link = find('#link');
-  const phone = matchMedia('(max-aspect-ratio: 17/20)'); // as in style.css
+  const phone = matchMedia('(max-aspect-ratio: 17/20)'); // the phone layout in style.css
   let film = null;
 
   // The card slides one way while the page inside it slides the other, so the
@@ -85,7 +85,7 @@ export function createReveal(screen, foot) {
       const cover = createCover(film, 'w780');
       place.replaceChildren(cover);
       title.textContent = film.title;
-      find('#facts').textContent = [film.year, formatRuntime(film.runtime)].filter(Boolean).join(', ');
+      find('#facts').textContent = formatFacts(film);
       link.href = film.url;
       // With no colour of its own, a film is shown on cream, as set in style.css.
       screen.style.setProperty('--ground', film.colour?.ground ?? '');

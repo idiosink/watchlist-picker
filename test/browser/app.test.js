@@ -38,6 +38,15 @@ async function open({ still = true, width = 1280, height = 720, poster = null } 
     reducedMotion: still ? 'reduce' : 'no-preference',
     viewport: { width, height },
   });
+  // Counts the animations the page starts from code.
+  await context.addInitScript(() => {
+    window.animationsStarted = 0;
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function count(...args) {
+      window.animationsStarted += 1;
+      return animate.apply(this, args);
+    };
+  });
   page = await context.newPage();
   page.on('pageerror', (error) => faults.push(error.message));
   page.on('console', (message) => {
@@ -74,6 +83,14 @@ const posters = () => page.evaluate(() => {
   };
 });
 
+// Whether the pick in colour is what fills the screen, rather than waiting beside it.
+const inColour = () => page.evaluate(() => {
+  const [card, page_] = ['.card', '.page'].map((selector) => document.querySelector(selector).getBoundingClientRect());
+  const middle = document.elementsFromPoint(innerWidth * 0.75, innerHeight * 0.4);
+  return card.left <= 0 && card.right >= innerWidth && page_.left <= 0 && page_.right >= innerWidth
+    && middle.some((element) => element.closest('.page'));
+});
+
 test('opens on posters from the list and a button', async () => {
   await open();
   await button('Pick a film').waitFor();
@@ -96,12 +113,15 @@ test('a click rolls past posters, slows, and stops on the film it then shows in 
   });
   await page.waitForTimeout(1500);
   const early = await moved();
+  assert.match(await page.locator('.frame .cover').first().evaluate((cover) => getComputedStyle(cover).filter), /grayscale\(1\)/);
   const cardIsAway = () => page.locator('.card').evaluate((card) => card.inert && card.getBoundingClientRect().right <= 0);
   assert.ok(await cardIsAway(), 'the pick is not given away early');
+  assert.equal(await inColour(), false);
   await page.waitForTimeout(3700);
   const late = await moved();
   assert.ok(early > 3 * late && late > 0, `slows down: moved ${early}px, then ${late}px`);
   await landed();
+  assert.equal(await inColour(), true);
 
   const title = await text('title');
   const picked = sampleFilms.find((one) => one.title === title);
@@ -169,14 +189,14 @@ test("the screen takes the poster's colour, with type that suits it, or cream wh
 
 test('names the director and three stars, two on a phone, and nothing it does not know', async () => {
   const [airplane] = sampleFilms.filter(({ title }) => title === 'Airplane!');
-  const plain = async (id) => (await text(id)).replaceAll(' ', ' ');
+  const plain = async (id) => (await text(id)).replaceAll('\u00a0', ' ');
   load = async () => ({ incomplete: false, films: [airplane] });
   await open();
   await press('Pick a film');
   assert.equal(await plain('directors'), 'Directed by Jim Abrahams, David Zucker and Jerry Zucker');
   assert.equal(await plain('cast'), 'With Robert Hays, Julie Hagerty and Leslie Nielsen');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForFunction(() => document.getElementById('cast').textContent.endsWith('Julie Hagerty'));
+  await page.waitForFunction(() => document.getElementById('cast').textContent.endsWith('Julie\u00a0Hagerty'));
 
   await page.context().close();
   load = async () => ({ incomplete: false, films: [{ ...airplane, year: null, runtime: null, directors: [], cast: [] }] });
@@ -201,6 +221,10 @@ test('with reduced motion, the pick appears at once', async () => {
   await open();
   await button('Pick a film').click();
   await landed(1000);
+  assert.equal(await inColour(), true);
+  assert.equal(await page.evaluate(() => window.animationsStarted), 0);
+  await press('Reroll');
+  assert.equal(await page.evaluate(() => window.animationsStarted), 0);
 });
 
 test('rerolls give every film once, then offer to start over; a reload also resets', async () => {
@@ -309,13 +333,15 @@ test('nothing is cut off or on top of anything else, on phones and computers', a
   // Everything a visitor reads or presses that leaves the screen or its own box, or
   // covers something else.
   const misplaced = () => page.evaluate(() => {
-    const all = [...document.querySelectorAll('.words > *, #headline, #detail, #count, #note, #shorter-option, #main, footer')]
-      .filter((element) => element.getClientRects().length && element.textContent.trim() && !element.closest('[inert]'));
+    scrollTo(0, 0);
     const box = (element) => element.getBoundingClientRect();
+    const all = [...document.querySelectorAll('.spot, .words > *, #headline, #detail, #count, #note, #shorter-option, #main, footer')]
+      .filter((element) => box(element).width && !element.closest('[inert]') && (element.matches('.spot') || element.textContent.trim()))
+      .filter((element) => !element.matches('.spot') || document.getElementById('screen').dataset.state !== 'loading');
     const name = (element) => element.id || element.className || element.tagName;
     const cut = all.filter((element) => {
       const { left, right, top, bottom } = box(element);
-      return left < 0 || top < 0 || right > innerWidth + 1 || bottom > innerHeight + 1 || element.scrollWidth > element.clientWidth + 1;
+      return left < 0 || top < 0 || right > innerWidth + 1 || bottom > document.documentElement.scrollHeight + 1 || element.scrollWidth > element.clientWidth + 1;
     });
     const covering = all.flatMap((a, at) => all.slice(at + 1)
       .filter((b) => box(a).left < box(b).right - 1 && box(b).left < box(a).right - 1 && box(a).top < box(b).bottom - 1 && box(b).top < box(a).bottom - 1)
@@ -328,7 +354,12 @@ test('nothing is cut off or on top of anything else, on phones and computers', a
     directors: ['Michelangelo Antonioni', 'Federico Fellini', 'Pier Paolo Pasolini'],
     cast: ['Mary Elizabeth Mastrantonio', 'Chiwetel Ejiofor', 'Mary Elizabeth Winstead'],
   };
-  for (const [width, height] of [[360, 640], [375, 553], [390, 844], [844, 390], [1024, 768], [1280, 720], [3440, 1300]]) {
+  const screens = [
+    [360, 640], [375, 553], [390, 844], [844, 390], [667, 375], [1024, 768], [1280, 720], [3440, 1300], [3440, 500],
+    [412, 400], // split screen on a phone
+    [195, 330], [160, 260], // a phone zoomed in a lot, where the page may scroll
+  ];
+  for (const [width, height] of screens) {
     for (const films of [sampleFilms, [long], [{ ...long, title: 'Ran' }]]) {
       if (page) await page.context().close();
       load = async () => ({ films, incomplete: true });
@@ -337,6 +368,8 @@ test('nothing is cut off or on top of anything else, on phones and computers', a
       assert.deepEqual(await misplaced(), [], `at rest, ${width}x${height}`);
       const title = await press('Pick a film');
       assert.deepEqual(await misplaced(), [], `${title}, ${width}x${height}`);
+      const scrolls = await page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
+      assert.equal(scrolls, height < 340, `scrolling at ${width}x${height}`);
     }
     await page.context().close();
     load = async () => { throw new AppError('That list is too long. This app handles up to 500 films.'); };

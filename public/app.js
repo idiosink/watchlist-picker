@@ -3,7 +3,7 @@ import { pause } from './motion.js';
 import { candidates, choose, isShorter } from './picker.js';
 import { createReel, stripPosterSize } from './reel.js';
 import { createReveal } from './reveal.js';
-import { formatRuntime } from './words.js';
+import { formatFacts } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const screen = $('screen');
@@ -112,7 +112,7 @@ async function spin() {
     setMainButton('Start over', startOver);
     $('shorter-option').hidden = true;
   }
-  $('spoken').textContent = [winner.title, winner.year, formatRuntime(winner.runtime)].filter(Boolean).join(', ');
+  $('spoken').textContent = `${winner.title}, ${formatFacts(winner)}`;
   screen.dataset.state = 'landed';
   setBusy(false);
 }

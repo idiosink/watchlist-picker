@@ -7,8 +7,11 @@ export function formatRuntime(minutes) {
   return [hours && `${hours}h`, rest && `${rest}m`].filter(Boolean).join(' ');
 }
 
-// Keeps a name on one line, and gives O'Toole a proper apostrophe.
-const whole = (name) => name.replaceAll(' ', ' ').replaceAll('-', '‑').replaceAll("'", '’');
+// "1982, 1h 56m"
+export const formatFacts = (film) => [film.year, formatRuntime(film.runtime)].filter(Boolean).join(', ');
+
+// Keeps a name on one line (these are the non-breaking space and hyphen), and gives O'Toole a proper apostrophe.
+const whole = (name) => name.replaceAll(' ', '\u00a0').replaceAll('-', '\u2011').replaceAll("'", '’');
 
 // "A", "A and B", "A, B and C", then "A, B and others".
 export function nameList(names) {

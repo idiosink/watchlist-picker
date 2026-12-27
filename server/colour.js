@@ -10,8 +10,8 @@ const ROUNDS = 14; // enough for the groups to settle
 const SPECK = 0.015; // a group smaller than this share of the poster is ignored
 const GREY = 0.09; // less spread than this between a colour's channels counts as grey
 const YELLOWS = [38, 78]; // hues, in degrees
-const CREAM_TYPE = [246, 240, 224];
-const READABLE = 5; // contrast between type and ground; 4.5 is the accepted minimum
+const CREAM_TYPE = [241, 232, 212]; // --cream in public/style.css
+const READABLE = 4.67; // contrast between type and ground; 4.5 is the accepted minimum
 
 function readSquares(bytes) {
   const { width, height, data } = jpeg.decode(bytes, { useTArray: true, maxResolutionInMP: 1, maxMemoryUsageInMB: 32 });

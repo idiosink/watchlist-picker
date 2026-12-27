@@ -14,7 +14,7 @@ const CLEARLY_BETTER_KNOWN = 5; // times the votes of the next film
 const STARS = 3;
 
 // What a film has when TMDB doesn't know it.
-export const UNKNOWN = { runtime: null, poster: null, colour: null, directors: [], cast: [] };
+export const UNKNOWN = { runtime: null, poster: null, directors: [], cast: [] };
 
 async function get(path, params, { token, fetchFn, pause, deadline }) {
   const url = `${API}${path}?${new URLSearchParams(params)}`;
@@ -83,9 +83,9 @@ function choosePoster({ id, poster_path: usual, images }) {
   return (japanese.includes(pick) ? pick : japanese[0]) || usual || null;
 }
 
-// The colour to show a poster on, or null. A film is still worth having without
-// one, so nothing that goes wrong here fails the lookup.
-async function readColour(poster, { fetchFn, deadline }) {
+// The colour to show a poster on, or null when the poster has none in it. Throws
+// when the poster can't be read.
+export async function readPosterColour(poster, { fetchFn = fetch, deadline }) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       const response = await fetchFn(SMALL_POSTERS + poster, {
@@ -94,9 +94,7 @@ async function readColour(poster, { fetchFn, deadline }) {
       if (!response.ok) throw new Error(`TMDB answered ${response.status}`);
       return colourFrom(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
-      if (attempt < PICTURE_ATTEMPTS && !deadline?.aborted) continue;
-      console.error(`No colour for poster ${poster}: ${error.message}`);
-      return null;
+      if (attempt === PICTURE_ATTEMPTS || deadline?.aborted) throw error;
     }
   }
 }
@@ -104,19 +102,17 @@ async function readColour(poster, { fetchFn, deadline }) {
 const names = (people) => [...new Set(people.map(({ name }) => name))];
 
 // What TMDB knows about a film: its runtime in minutes, its poster's path on
-// TMDB's picture server, the colour to show that on, its directors and its first
-// few stars. Anything TMDB doesn't have is null, or an empty list.
+// TMDB's picture server, its directors and its first few stars. Anything TMDB
+// doesn't have is null, or an empty list.
 // Gives up once `deadline`, an AbortSignal, has passed.
 export async function lookUpFilm(film, { token, fetchFn = fetch, pause = wait, deadline }) {
   const options = { token, fetchFn, pause, deadline };
   const match = await findMatch(film, options);
   if (!match) return UNKNOWN;
   const details = await get(`/movie/${match.id}`, { append_to_response: 'credits,images', include_image_language: 'ja' }, options);
-  const poster = choosePoster({ ...details, id: match.id });
   return {
     runtime: details.runtime || null, // TMDB says 0 when it doesn't know
-    poster,
-    colour: poster && await readColour(poster, options),
+    poster: choosePoster({ ...details, id: match.id }),
     directors: names((details.credits?.crew ?? []).filter(({ job }) => job === 'Director')),
     cast: names(details.credits?.cast ?? []).slice(0, STARS),
   };

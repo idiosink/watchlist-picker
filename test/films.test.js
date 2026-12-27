@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createFilmsEndpoint, loadFilms } from '../server/films.js';
-import { detailsUrl, fakeFetch, listPage, searchUrl } from './helpers/fakes.js';
+import { detailsUrl, fakeFetch, listPage, poster, searchUrl, smallPosterUrl } from './helpers/fakes.js';
 
 const listUrl = 'https://letterboxd.com/someone/list/films/';
 const twoFilms = { body: listPage([['alien', 'Alien (1979)'], ['heat', 'Heat (1995)']]) };
@@ -19,23 +19,67 @@ const heat = {
   [detailsUrl(2)]: { body: { runtime: 170, poster_path: '/heat.jpg' } },
 };
 
+const pictures = {
+  [smallPosterUrl('/alien.jpg')]: { body: poster([1, [40, 120, 60]]) },
+  [smallPosterUrl('/heat.jpg')]: { body: poster([1, [120, 120, 120]]) },
+};
+
 const request = (query = '') => new Request(`https://picker.example/api/films${query}`);
 const ask = (load) => createFilmsEndpoint(load)(request());
+
+// A server that takes the request and never answers.
+const hang = (url, { signal }) => new Promise((_, reject) => {
+  if (signal.aborted) reject(signal.reason);
+  signal.addEventListener('abort', () => reject(signal.reason));
+});
 
 test.beforeEach((t) => t.mock.method(console, 'error', () => {}));
 
 test('answers with every film on the list, cached for an hour', async () => {
-  const fetchFn = fakeFetch({ [listUrl]: twoFilms, ...alien, ...heat });
-  const response = await ask(() => loadFilms({ listUrl, token: 't', fetchFn }));
+  const fetchFn = fakeFetch({ [listUrl]: twoFilms, ...alien, ...heat, ...pictures });
+  const response = await ask(() => loadFilms({ listUrl, token: 'secret', fetchFn }));
   assert.equal(response.status, 200);
   assert.match(response.headers.get('cache-control'), /s-maxage=3600/);
-  assert.deepEqual(await response.json(), {
+  const asked = (host) => fetchFn.calls.filter(({ url }) => new URL(url).host === host).map(({ options }) => JSON.stringify(options.headers ?? {}));
+  assert.ok(asked('api.themoviedb.org').every((headers) => headers.includes('secret')));
+  assert.equal(asked('image.tmdb.org').length, 2);
+  assert.ok(asked('image.tmdb.org').every((headers) => !headers.includes('secret')), 'the picture server never gets the key');
+  const body = await response.json();
+  const { colour } = body.films[0];
+  assert.match(colour.ground, /^#\w{6}$/);
+  assert.deepEqual(body, {
     incomplete: false,
     films: [
-      { title: 'Alien', year: 1979, url: 'https://letterboxd.com/film/alien/', runtime: 117, poster: '/alien.jpg', colour: null, directors: ['Ridley Scott'], cast: ['Sigourney Weaver'] },
+      { title: 'Alien', year: 1979, url: 'https://letterboxd.com/film/alien/', runtime: 117, poster: '/alien.jpg', colour, directors: ['Ridley Scott'], cast: ['Sigourney Weaver'] },
       { title: 'Heat', year: 1995, url: 'https://letterboxd.com/film/heat/', runtime: 170, poster: '/heat.jpg', colour: null, directors: [], cast: [] },
     ],
   });
+});
+
+test('a poster that cannot be read costs only its colour, and is tried again within a minute', async () => {
+  const fetchFn = fakeFetch({ [listUrl]: twoFilms, ...alien, ...heat, ...pictures, [smallPosterUrl('/alien.jpg')]: { status: 503 } });
+  const response = await ask(() => loadFilms({ listUrl, token: 't', fetchFn }));
+  assert.match(response.headers.get('cache-control'), /s-maxage=60$/);
+  const { films, incomplete } = await response.json();
+  assert.equal(incomplete, false, 'nothing the visitor needs warning about');
+  assert.deepEqual([films[0].runtime, films[0].poster, films[0].colour], [117, '/alien.jpg', null]);
+});
+
+test('a picture server that hangs costs no film its runtime', async () => {
+  const names = Array.from({ length: 40 }, (_, index) => [`film-${index}`, `Film ${index} (2000)`]);
+  const answers = Object.fromEntries(names.flatMap((_, id) => [
+    [searchUrl(`Film ${id}`, 2000), { body: { results: [{ id, title: `Film ${id}` }] } }],
+    [detailsUrl(id), { body: { runtime: 90, poster_path: `/${id}.jpg` } }],
+  ]));
+  const known = fakeFetch({ [listUrl]: { body: listPage(names) }, ...answers });
+  const fetchFn = (url, options) => (new URL(url).host === 'image.tmdb.org' ? hang(url, options) : known(url, options));
+  const started = Date.now();
+  const alive = setInterval(() => {}, 1000);
+  const { films, incomplete } = await loadFilms({ listUrl, token: 't', fetchFn, coloursDeadlineMs: 200 });
+  clearInterval(alive);
+  assert.equal(incomplete, false);
+  assert.ok(films.every(({ runtime, colour }) => runtime === 90 && colour === null));
+  assert.ok(Date.now() - started < 2000);
 });
 
 test('one failed lookup keeps the film, says so, and is retried within a minute', async () => {
@@ -68,10 +112,6 @@ test('failures are explained and never cached', async () => {
 test('a TMDB that never answers fails soon, not after every film has timed out', async () => {
   const names = Array.from({ length: 40 }, (_, index) => [`film-${index}`, `Film ${index} (2000)`]);
   const list = fakeFetch({ [listUrl]: { body: listPage(names) } });
-  const hang = (url, { signal }) => new Promise((_, reject) => {
-    if (signal.aborted) reject(signal.reason);
-    signal.addEventListener('abort', () => reject(signal.reason));
-  });
   const fetchFn = (url, options) => (url === listUrl ? list(url, options) : hang(url, options));
   const started = Date.now();
   // Keeps the test process alive: the timers behind AbortSignal don't.
