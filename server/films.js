@@ -3,6 +3,7 @@ import { readList } from './letterboxd.js';
 import { lookUpFilm } from './tmdb.js';
 
 const LOOKUPS_AT_ONCE = 8; // TMDB allows about 40 requests a second
+const LOOKUPS_DEADLINE_MS = 20_000; // for the whole list; 62 films take about 2 seconds
 const HOUR = 3600;
 
 async function mapWithLimit(items, limit, work) {
@@ -19,16 +20,17 @@ async function mapWithLimit(items, limit, work) {
   return results;
 }
 
-export async function loadFilms({ listUrl, token, fetchFn = fetch }) {
+export async function loadFilms({ listUrl, token, fetchFn = fetch, deadlineMs = LOOKUPS_DEADLINE_MS }) {
   if (!listUrl) throw new AppError("The app isn't set up yet: LETTERBOXD_LIST_URL is missing.");
   if (!token) throw new AppError("The app isn't set up yet: TMDB_READ_TOKEN is missing.");
 
   const list = await readList(listUrl, fetchFn);
+  const deadline = AbortSignal.timeout(deadlineMs);
   let failures = 0;
   const films = await mapWithLimit(list, LOOKUPS_AT_ONCE, async ({ slug, title, year }) => {
     const film = { title, year, url: `https://letterboxd.com/film/${slug}/` };
     try {
-      return { ...film, ...(await lookUpFilm({ title, year }, token, fetchFn)) };
+      return { ...film, ...(await lookUpFilm({ title, year }, { token, fetchFn, deadline })) };
     } catch (error) {
       if (error instanceof AppError) throw error;
       failures += 1;

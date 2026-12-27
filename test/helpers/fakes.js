@@ -25,9 +25,9 @@ export function fakeFetch(answers) {
   return fetchFn;
 }
 
-export function searchUrl(title, year) {
-  const params = new URLSearchParams(year ? { query: title, primary_release_year: year } : { query: title });
-  return `https://api.themoviedb.org/3/search/movie?${params}`;
+// The search by main release year, or with another filter in place of the year.
+export function searchUrl(title, year, filter = { primary_release_year: year }) {
+  return `https://api.themoviedb.org/3/search/movie?${new URLSearchParams({ query: title, ...filter })}`;
 }
 
 export function detailsUrl(id) {

@@ -45,13 +45,15 @@ async function load() {
   try {
     const response = await fetch('/api/films');
     const body = await response.json().catch(() => ({}));
-    if (!response.ok || !body.films?.length) throw new Error(body.error);
+    if (!response.ok || !body.films?.length) {
+      throw new Error(body.error ?? `The app's server had a problem (error ${response.status}).`);
+    }
     films = body.films;
     hasMissingDetails = body.incomplete;
   } catch (error) {
     // fetch reports a lost connection as a TypeError, in words meant for developers.
-    const reason = error instanceof TypeError ? '' : error.message;
-    showHeadline("The list didn't load", reason || 'Check your connection, then try again.');
+    const offline = error instanceof TypeError;
+    showHeadline("The list didn't load", offline ? 'Check your connection, then try again.' : error.message);
     setMainButton('Try again', load);
     setBusy(false);
     return;

@@ -16,7 +16,7 @@ test('finds the film by title and year, and sends the key in a header', async ()
     ),
     [detailsUrl(2)]: details(113, '/hamlet.jpg'),
   });
-  assert.deepEqual(await lookUpFilm({ title: 'Hamlet', year: 2025 }, 'secret', fetchFn), {
+  assert.deepEqual(await lookUpFilm({ title: 'Hamlet', year: 2025 }, { token: 'secret', fetchFn }), {
     runtime: 113, poster: 'https://image.tmdb.org/t/p/w342/hamlet.jpg',
   });
   assert.equal(fetchFn.calls[0].options.headers.Authorization, 'Bearer secret');
@@ -28,30 +28,41 @@ test('accents, case and punctuation do not stop a match', async () => {
     [searchUrl('Léon: The Professional', 1994)]: found({ id: 1, title: 'Other' }, { id: 2, title: 'Leon - the professional' }),
     [detailsUrl(2)]: details(111),
   });
-  assert.equal((await lookUpFilm({ title: 'Léon: The Professional', year: 1994 }, 't', fetchFn)).runtime, 111);
+  assert.equal((await lookUpFilm({ title: 'Léon: The Professional', year: 1994 }, { token: 't', fetchFn })).runtime, 111);
 });
 
-test('accepts the same title one year out, and not further', async () => {
-  const answers = (release_date) => fakeFetch({
-    [searchUrl('Paprika', 2006)]: NOTHING,
-    [searchUrl('Paprika')]: found({ id: 5, title: 'Paprika', release_date }),
-    [detailsUrl(5)]: details(90),
-  });
-  assert.equal((await lookUpFilm({ title: 'Paprika', year: 2006 }, 't', answers('2007-01-02'))).runtime, 90);
-  assert.equal((await lookUpFilm({ title: 'Paprika', year: 2006 }, 't', answers('1991-01-02'))).runtime, null);
+test('finds a film TMDB dates later than its festival year, and ignores reissues', async () => {
+  const fall = { id: 5, title: 'The Fall', release_date: '2008-01-03' };
+  const reissue = { id: 6, title: 'The Fall', release_date: '1948-05-01' };
+  const lookUp = (...results) => lookUpFilm({ title: 'The Fall', year: 2006 }, { token: 't', fetchFn: fakeFetch({
+    [searchUrl('The Fall', 2006)]: found({ id: 1, title: 'The Fall of Fujimori' }),
+    [searchUrl('The Fall', 2006, { year: 2006 })]: found(...results),
+    [detailsUrl(5)]: details(117),
+  }) });
+  assert.equal((await lookUp(reissue, fall)).runtime, 117);
+  assert.equal((await lookUp(reissue)).runtime, null);
 });
 
-test('leaves cover and runtime empty rather than guess between other films', async () => {
+test('a film with no year is matched only when one film has that title', async () => {
+  const lookUp = (...results) => lookUpFilm({ title: 'Someday', year: null }, { token: 't', fetchFn: fakeFetch({
+    [searchUrl('Someday', null, {})]: found(...results),
+    [detailsUrl(1)]: details(95),
+  }) });
+  assert.equal((await lookUp({ id: 1, title: 'Someday' }, { id: 2, title: 'Someday Soon' })).runtime, 95);
+  assert.equal((await lookUp({ id: 1, title: 'Someday' }, { id: 2, title: 'Someday' })).runtime, null);
+});
+
+test('leaves cover and runtime empty rather than take a film with another title', async () => {
   const fetchFn = fakeFetch({
-    [searchUrl('Obscure', 1970)]: found({ id: 1, title: 'A' }, { id: 2, title: 'B' }),
-    [searchUrl('Obscure')]: NOTHING,
+    [searchUrl('Obscure', 1970)]: found({ id: 1, title: 'A' }),
+    [searchUrl('Obscure', 1970, { year: 1970 })]: NOTHING,
   });
-  assert.deepEqual(await lookUpFilm({ title: 'Obscure', year: 1970 }, 't', fetchFn), { runtime: null, poster: null });
+  assert.deepEqual(await lookUpFilm({ title: 'Obscure', year: 1970 }, { token: 't', fetchFn }), { runtime: null, poster: null });
 });
 
 test('treats a runtime of 0 and a missing poster as unknown', async () => {
   const fetchFn = fakeFetch({ [searchUrl('Soon', 2026)]: found({ id: 9, title: 'Soon' }), [detailsUrl(9)]: details(0, null) });
-  assert.deepEqual(await lookUpFilm({ title: 'Soon', year: 2026 }, 't', fetchFn), { runtime: null, poster: null });
+  assert.deepEqual(await lookUpFilm({ title: 'Soon', year: 2026 }, { token: 't', fetchFn }), { runtime: null, poster: null });
 });
 
 test('waits and tries again when TMDB says slow down', async () => {
@@ -60,14 +71,14 @@ test('waits and tries again when TMDB says slow down', async () => {
     [searchUrl('Heat', 1995)]: [{ status: 429, headers: { 'retry-after': '2' } }, found({ id: 3, title: 'Heat' })],
     [detailsUrl(3)]: details(170),
   });
-  assert.equal((await lookUpFilm({ title: 'Heat', year: 1995 }, 't', fetchFn, async (ms) => pauses.push(ms))).runtime, 170);
+  assert.equal((await lookUpFilm({ title: 'Heat', year: 1995 }, { token: 't', fetchFn, pause: async (ms) => pauses.push(ms) })).runtime, 170);
   assert.deepEqual(pauses, [2000]);
 });
 
 test('gives up on a film after three slow-downs, and explains a refused key', async () => {
   const busy = fakeFetch({ [searchUrl('Heat', 1995)]: { status: 429 } });
-  await assert.rejects(lookUpFilm({ title: 'Heat', year: 1995 }, 't', busy, noPause), /429/);
+  await assert.rejects(lookUpFilm({ title: 'Heat', year: 1995 }, { token: 't', fetchFn: busy, pause: noPause }), /429/);
   assert.equal(busy.calls.length, 3);
   const refused = fakeFetch({ [searchUrl('Heat', 1995)]: { status: 401 } });
-  await assert.rejects(lookUpFilm({ title: 'Heat', year: 1995 }, 't', refused), /TMDB refused the key/);
+  await assert.rejects(lookUpFilm({ title: 'Heat', year: 1995 }, { token: 't', fetchFn: refused }), /TMDB refused the key/);
 });

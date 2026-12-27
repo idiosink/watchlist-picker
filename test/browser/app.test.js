@@ -13,7 +13,7 @@ let load; // what the server answers with; each test may change it
 let faults;
 
 before(async () => {
-  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'chrome' });
+  browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
   server = await createLocalServer(() => load());
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   address = `http://127.0.0.1:${server.address().port}`;
@@ -35,6 +35,27 @@ async function open({ still = true, width = 1280, height = 720 } = {}) {
   const context = await browser.newContext({
     reducedMotion: still ? 'reduce' : 'no-preference',
     viewport: { width, height },
+  });
+  // Sound goes to a context that renders nowhere, so a test run is silent, and
+  // each sound started is counted.
+  await context.addInitScript(() => {
+    window.soundsStarted = 0;
+    window.AudioContext = class extends OfflineAudioContext {
+      constructor() {
+        super(1, 44100, 44100);
+      }
+      resume() {
+        return Promise.resolve();
+      }
+    };
+    const start = AudioScheduledSourceNode.prototype.start;
+    AudioScheduledSourceNode.prototype.start = function count(...args) {
+      window.soundsStarted += 1;
+      return start.apply(this, args);
+    };
+    AudioBufferSourceNode.prototype.start = function count() {
+      window.soundsStarted += 1;
+    };
   });
   page = await context.newPage();
   page.on('pageerror', (error) => faults.push(error.message));
@@ -67,6 +88,7 @@ test('a click spins past covers, slows, and stops on the film it names', async (
   await page.waitForTimeout(300);
   const [a, , b] = [await x(), await page.waitForTimeout(500), await x()];
   assert.equal(await text('headline'), '', 'the pick is not given away early');
+  assert.ok(await page.evaluate(() => window.soundsStarted) > 10, 'it ticks as covers pass');
   await page.waitForTimeout(4000);
   const [c, , d] = [await x(), await page.waitForTimeout(500), await x()];
   assert.ok(a - b > 4 * (c - d) && c > d, `slows down: moved ${a - b}px, then ${c - d}px`);
@@ -153,10 +175,18 @@ test('a film title is shown as text, never run as a page', async () => {
 });
 
 test('sound can be turned off, and stays off next time', async () => {
+  const sounds = () => page.evaluate(() => window.soundsStarted);
   await open();
+  await press('Pick a film');
+  assert.ok(await sounds() > 0, 'landing makes a sound');
   await button('Sound on').click();
+  const before = await sounds();
+  await press('Reroll');
+  assert.equal(await sounds(), before);
   await page.reload();
   await button('Sound off').waitFor();
+  await press('Pick a film');
+  assert.equal(await sounds(), 0);
 });
 
 test('fits a phone and a laptop without sideways scrolling or clipped buttons', async () => {

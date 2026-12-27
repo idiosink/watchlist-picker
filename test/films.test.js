@@ -56,6 +56,23 @@ test('failures are explained and never cached', async () => {
   }
 });
 
+test('a TMDB that never answers fails soon, not after every film has timed out', async () => {
+  const names = Array.from({ length: 40 }, (_, index) => [`film-${index}`, `Film ${index} (2000)`]);
+  const list = fakeFetch({ [listUrl]: { body: listPage(names) } });
+  const hang = (url, { signal }) => new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    signal.addEventListener('abort', () => reject(signal.reason));
+  });
+  const fetchFn = (url, options) => (url === listUrl ? list(url, options) : hang(url, options));
+  const started = Date.now();
+  // Keeps the test process alive: the timers behind AbortSignal don't.
+  const alive = setInterval(() => {}, 1000);
+  const response = await filmsResponse(() => loadFilms({ listUrl, token: 't', fetchFn, deadlineMs: 200 }));
+  clearInterval(alive);
+  assert.match((await response.json()).error, /TMDB didn't answer/);
+  assert.ok(Date.now() - started < 2000);
+});
+
 test('an unexpected fault does not show its details to visitors', async () => {
   const response = await filmsResponse(() => { throw new Error('internal detail'); });
   assert.equal((await response.json()).error, 'Something went wrong loading the list.');
