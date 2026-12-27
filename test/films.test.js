@@ -8,7 +8,11 @@ const listUrl = 'https://letterboxd.com/someone/list/films/';
 const twoFilms = { body: listPage([['alien', 'Alien (1979)'], ['heat', 'Heat (1995)']]) };
 const alien = {
   [searchUrl('Alien', 1979)]: { body: { results: [{ id: 1, title: 'Alien' }] } },
-  [detailsUrl(1)]: { body: { runtime: 117, poster_path: '/alien.jpg' } },
+  [detailsUrl(1)]: { body: {
+    runtime: 117,
+    poster_path: '/alien.jpg',
+    credits: { crew: [{ job: 'Director', name: 'Ridley Scott' }], cast: [{ name: 'Sigourney Weaver' }] },
+  } },
 };
 const heat = {
   [searchUrl('Heat', 1995)]: { body: { results: [{ id: 2, title: 'Heat' }] } },
@@ -28,8 +32,8 @@ test('answers with every film on the list, cached for an hour', async () => {
   assert.deepEqual(await response.json(), {
     incomplete: false,
     films: [
-      { title: 'Alien', year: 1979, url: 'https://letterboxd.com/film/alien/', runtime: 117, poster: 'https://image.tmdb.org/t/p/w342/alien.jpg' },
-      { title: 'Heat', year: 1995, url: 'https://letterboxd.com/film/heat/', runtime: 170, poster: 'https://image.tmdb.org/t/p/w342/heat.jpg' },
+      { title: 'Alien', year: 1979, url: 'https://letterboxd.com/film/alien/', runtime: 117, poster: '/alien.jpg', colour: null, directors: ['Ridley Scott'], cast: ['Sigourney Weaver'] },
+      { title: 'Heat', year: 1995, url: 'https://letterboxd.com/film/heat/', runtime: 170, poster: '/heat.jpg', colour: null, directors: [], cast: [] },
     ],
   });
 });
@@ -40,6 +44,7 @@ test('one failed lookup keeps the film, says so, and is retried within a minute'
   const body = await response.json();
   assert.equal(body.incomplete, true);
   assert.deepEqual(body.films.map(({ title, runtime }) => [title, runtime]), [['Alien', 117], ['Heat', null]]);
+  assert.deepEqual([body.films[1].directors, body.films[1].cast, body.films[1].colour], [[], [], null]);
   assert.match(response.headers.get('cache-control'), /s-maxage=60$/);
 });
 
@@ -86,7 +91,7 @@ test('a key pasted with a line break is refused, and never reaches the logs', as
 
   const fetchFn = fakeFetch({ [listUrl]: twoFilms, ...alien, ...heat });
   assert.equal((await ask(() => loadFilms({ listUrl, token: ' abc\n', fetchFn }))).status, 200);
-  assert.equal(fetchFn.calls.at(-1).options.headers.Authorization, 'Bearer abc');
+  assert.equal(fetchFn.calls.find(({ url }) => url.includes('api.themoviedb.org')).options.headers.Authorization, 'Bearer abc');
 });
 
 test('visits share one load for an hour, and extra text in the address gets nothing', async () => {

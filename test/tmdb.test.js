@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lookUpFilm } from '../server/tmdb.js';
-import { detailsUrl, fakeFetch, searchUrl } from './helpers/fakes.js';
+import { POSTER_PICKS } from '../server/poster-picks.js';
+import { detailsUrl, fakeFetch, poster, searchUrl, smallPosterUrl } from './helpers/fakes.js';
 
 const NOTHING = { body: { results: [] } };
 const found = (...results) => ({ body: { results } });
 const details = (runtime, poster_path = '/p.jpg') => ({ body: { runtime, poster_path } });
+const UNKNOWN = { runtime: null, poster: null, colour: null, directors: [], cast: [] };
+
+test.beforeEach((t) => t.mock.method(console, 'error', () => {}));
 const noPause = async () => {};
 
 test('finds the film by title and year, and sends the key in a header', async () => {
@@ -16,9 +20,8 @@ test('finds the film by title and year, and sends the key in a header', async ()
     ),
     [detailsUrl(2)]: details(113, '/hamlet.jpg'),
   });
-  assert.deepEqual(await lookUpFilm({ title: 'Hamlet', year: 2025 }, { token: 'secret', fetchFn }), {
-    runtime: 113, poster: 'https://image.tmdb.org/t/p/w342/hamlet.jpg',
-  });
+  const film = await lookUpFilm({ title: 'Hamlet', year: 2025 }, { token: 'secret', fetchFn });
+  assert.deepEqual([film.runtime, film.poster], [113, '/hamlet.jpg']);
   assert.equal(fetchFn.calls[0].options.headers.Authorization, 'Bearer secret');
   assert.ok(fetchFn.calls.every(({ url }) => !url.includes('secret')));
 });
@@ -74,17 +77,17 @@ test('a film with no year is matched only when one film has that title', async (
   assert.equal((await lookUp({ id: 1, title: 'Someday' }, { id: 2, title: 'Someday' })).runtime, null);
 });
 
-test('leaves cover and runtime empty rather than take a film with another title', async () => {
+test('leaves everything empty rather than take a film with another title', async () => {
   const fetchFn = fakeFetch({
     [searchUrl('Obscure', 1970)]: found({ id: 1, title: 'A' }),
     [searchUrl('Obscure', 1970, { year: 1970 })]: NOTHING,
   });
-  assert.deepEqual(await lookUpFilm({ title: 'Obscure', year: 1970 }, { token: 't', fetchFn }), { runtime: null, poster: null });
+  assert.deepEqual(await lookUpFilm({ title: 'Obscure', year: 1970 }, { token: 't', fetchFn }), UNKNOWN);
 });
 
-test('treats a runtime of 0 and a missing poster as unknown', async () => {
+test('treats a runtime of 0, a missing poster and missing credits as unknown', async () => {
   const fetchFn = fakeFetch({ [searchUrl('Soon', 2026)]: found({ id: 9, title: 'Soon' }), [detailsUrl(9)]: details(0, null) });
-  assert.deepEqual(await lookUpFilm({ title: 'Soon', year: 2026 }, { token: 't', fetchFn }), { runtime: null, poster: null });
+  assert.deepEqual(await lookUpFilm({ title: 'Soon', year: 2026 }, { token: 't', fetchFn }), UNKNOWN);
 });
 
 test('waits and tries again when TMDB says slow down', async () => {
@@ -103,4 +106,62 @@ test('gives up on a film after three slow-downs, and explains a refused key', as
   assert.equal(busy.calls.length, 3);
   const refused = fakeFetch({ [searchUrl('Heat', 1995)]: { status: 401 } });
   await assert.rejects(lookUpFilm({ title: 'Heat', year: 1995 }, { token: 't', fetchFn: refused }), /TMDB refused the key/);
+});
+
+// Looks up a film TMDB knows by this id, with these details.
+function lookUpId(id, body, more = {}) {
+  const fetchFn = fakeFetch({ [searchUrl('Ran', 1985)]: found({ id, title: 'Ran' }), [detailsUrl(id)]: { body }, ...more });
+  return lookUpFilm({ title: 'Ran', year: 1985 }, { token: 'secret', fetchFn }).then((film) => ({ film, calls: fetchFn.calls }));
+}
+const japanese = (...paths) => ({
+  posters: [{ iso_639_1: 'en', file_path: '/english.jpg' }, ...paths.map((file_path) => ({ iso_639_1: 'ja', file_path }))],
+});
+
+test('takes the Japanese poster, and the usual one when there is none', async () => {
+  const usual = { runtime: 160, poster_path: '/usual.jpg' };
+  assert.equal((await lookUpId(1, { ...usual, images: japanese('/first.jpg', '/second.jpg') })).film.poster, '/first.jpg');
+  assert.equal((await lookUpId(1, { ...usual, images: japanese() })).film.poster, '/usual.jpg');
+});
+
+test('a poster picked by eye wins while TMDB still has it, and a film can opt out', async () => {
+  const [picked, path] = Object.entries(POSTER_PICKS).find(([, value]) => value);
+  const [optedOut] = Object.entries(POSTER_PICKS).find(([, value]) => value === null);
+  const usual = { runtime: 160, poster_path: '/usual.jpg' };
+  assert.equal((await lookUpId(picked, { ...usual, images: japanese('/first.jpg', path) })).film.poster, path);
+  assert.equal((await lookUpId(picked, { ...usual, images: japanese('/first.jpg') })).film.poster, '/first.jpg');
+  assert.equal((await lookUpId(optedOut, { ...usual, images: japanese('/first.jpg') })).film.poster, '/usual.jpg');
+});
+
+test('names every director and the first three of the cast', async () => {
+  const { film } = await lookUpId(1, { runtime: 88, credits: {
+    crew: [{ job: 'Producer', name: 'P' }, { job: 'Director', name: 'Jim' }, { job: 'Director', name: 'Jerry' }, { job: 'Director', name: 'Jim' }],
+    cast: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
+  } });
+  assert.deepEqual(film.directors, ['Jim', 'Jerry']);
+  assert.deepEqual(film.cast, ['A', 'B', 'C']);
+});
+
+test("reads the screen's colour from the poster, without sending the key to the picture server", async () => {
+  const { film, calls } = await lookUpId(1, { runtime: 160, poster_path: '/red.jpg' }, {
+    [smallPosterUrl('/red.jpg')]: { body: poster([0.7, [200, 40, 30]], [0.3, [16, 14, 12]]) },
+  });
+  assert.match(film.colour.ground, /^#[89a-c]/);
+  assert.equal(film.colour.darkType, false);
+  const picture = calls.find(({ url }) => url === smallPosterUrl('/red.jpg'));
+  assert.ok(!JSON.stringify(picture.options.headers ?? {}).includes('secret'));
+});
+
+test('a poster download that stalls is tried once more', async () => {
+  const red = { body: poster([1, [200, 40, 30]]) };
+  const { film } = await lookUpId(1, { runtime: 160, poster_path: '/red.jpg' }, {
+    [smallPosterUrl('/red.jpg')]: [{ throws: new DOMException('timed out', 'TimeoutError') }, red],
+  });
+  assert.equal(film.colour.darkType, false);
+});
+
+test('a poster whose colour cannot be read still counts as found', async () => {
+  for (const answer of [{ status: 404 }, { body: 'not a picture' }, { throws: new TypeError('fetch failed') }]) {
+    const { film } = await lookUpId(1, { runtime: 160, poster_path: '/odd.jpg' }, { [smallPosterUrl('/odd.jpg')]: answer });
+    assert.deepEqual([film.runtime, film.poster, film.colour], [160, '/odd.jpg', null]);
+  }
 });

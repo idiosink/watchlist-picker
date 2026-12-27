@@ -33,38 +33,16 @@ afterEach(async () => {
   assert.deepEqual(faults, [], 'the page reported errors');
 });
 
-async function open({ still = true, width = 1280, height = 720, poster = null, noSound = false } = {}) {
+async function open({ still = true, width = 1280, height = 720, poster = null } = {}) {
   const context = await browser.newContext({
     reducedMotion: still ? 'reduce' : 'no-preference',
     viewport: { width, height },
   });
-  // Sound goes to a context that renders nowhere, so a test run is silent, and
-  // each sound started is counted.
-  await context.addInitScript((silenced) => {
-    window.soundsStarted = 0;
-    if (silenced) {
-      delete window.AudioContext;
-      return;
-    }
-    window.AudioContext = class extends OfflineAudioContext {
-      constructor() {
-        super(1, 44100, 44100);
-      }
-      resume() {
-        return Promise.resolve();
-      }
-    };
-    const start = AudioScheduledSourceNode.prototype.start;
-    AudioScheduledSourceNode.prototype.start = function count(...args) {
-      window.soundsStarted += 1;
-      return start.apply(this, args);
-    };
-    AudioBufferSourceNode.prototype.start = function count() {
-      window.soundsStarted += 1;
-    };
-  }, noSound);
   page = await context.newPage();
   page.on('pageerror', (error) => faults.push(error.message));
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) faults.push(message.text());
+  });
   // Fonts and posters come from other sites; the tests stay off the network.
   await page.route((url) => url.origin !== address, (route) => route.abort());
   if (poster) await page.route('https://image.tmdb.org/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: poster }));
@@ -72,71 +50,157 @@ async function open({ still = true, width = 1280, height = 720, poster = null, n
 }
 const text = (id) => page.locator(`#${id}`).innerText();
 const button = (name) => page.getByRole('button', { name });
-const picked = (timeout = 10_000) => page.locator('#link:visible').waitFor({ timeout });
-const sounds = () => page.evaluate(() => window.soundsStarted);
+const landed = (timeout = 12_000) => page.locator('#screen[data-state="landed"]').waitFor({ timeout });
 
 async function press(name) {
   await button(name).click();
-  await picked();
-  return text('headline');
+  await landed();
+  return text('title');
 }
 
-test('opens on covers from the list and a button', async () => {
+// The title and place of the black and white film on the spot, and the place of
+// the one in colour. Titles are read from the printed cover under the poster.
+const posters = () => page.evaluate(() => {
+  const place = (element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { left, top, width, height };
+  };
+  const spot = place(document.querySelector('.spot'));
+  const frame = [...document.querySelectorAll('.frame')].find((one) => Math.abs(place(one).left - spot.left) < 0.5);
+  const cover = document.querySelector('.place .cover');
+  return {
+    grey: { title: frame.querySelector('.cover-title').textContent, ...place(frame) },
+    colour: { title: cover.querySelector('.cover-title').textContent, ...place(cover) },
+  };
+});
+
+test('opens on posters from the list and a button', async () => {
   await open();
   await button('Pick a film').waitFor();
-  assert.equal(await text('headline'), '24 films on the list');
-  assert.ok(await page.locator('.cover').count() > 10);
-  assert.equal(await page.locator('#shorter-option').isVisible(), false);
+  assert.equal(await text('count'), '24 films');
+  assert.ok(await page.locator('.frame .cover').count() >= 5);
+  assert.equal(await page.getByLabel('Shorter film').count(), 1);
 });
 
-test('a click spins past covers, slows, and stops on the film it names', async () => {
+test('a click rolls past posters, slows, and stops on the film it then shows in colour', async () => {
   await open({ still: false });
-  const x = () => page.locator('#strip').evaluate((strip) => new DOMMatrix(getComputedStyle(strip).transform).m41);
   await button('Pick a film').click();
-  await page.waitForTimeout(300);
-  const [a, , b] = [await x(), await page.waitForTimeout(500), await x()];
-  assert.equal(await text('headline'), '', 'the pick is not given away early');
-  assert.ok(await sounds() > 10, 'it ticks as covers pass');
-  await page.waitForTimeout(4000);
-  const [c, , d] = [await x(), await page.waitForTimeout(500), await x()];
-  assert.ok(a - b > 4 * (c - d) && c > d, `slows down: moved ${a - b}px, then ${c - d}px`);
-  await picked();
-
-  const title = await text('headline');
-  const film = sampleFilms.find((one) => one.title === title);
-  assert.equal(await page.locator('.winner .cover-title').innerText(), title);
-  assert.match(await text('detail'), new RegExp(`^${film.year} · \\d`));
-  assert.equal(await page.locator('#link').getAttribute('href'), film.url);
-  const offCentre = await page.locator('.winner').evaluate((winner) => {
-    const box = winner.getBoundingClientRect();
-    return Math.abs(box.left + box.width / 2 - document.getElementById('reel').clientWidth / 2);
+  // How far posters move in 300 ms, going by those on screen before and after.
+  const moved = () => page.evaluate(async () => {
+    const places = () => new Map([...document.querySelectorAll('.frame')]
+      .map((frame) => [frame.querySelector('.cover'), new DOMMatrix(getComputedStyle(frame).transform).m41]));
+    const before = places();
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+    const after = places();
+    return Math.max(...[...before].filter(([cover]) => after.has(cover)).map(([cover, x]) => x - after.get(cover)));
   });
-  assert.ok(offCentre < 1, `the winner is ${offCentre}px off the marker`);
+  await page.waitForTimeout(1500);
+  const early = await moved();
+  const cardIsAway = () => page.locator('.card').evaluate((card) => card.inert && card.getBoundingClientRect().right <= 0);
+  assert.ok(await cardIsAway(), 'the pick is not given away early');
+  await page.waitForTimeout(3700);
+  const late = await moved();
+  assert.ok(early > 3 * late && late > 0, `slows down: moved ${early}px, then ${late}px`);
+  await landed();
+
+  const title = await text('title');
+  const picked = sampleFilms.find((one) => one.title === title);
+  assert.ok((await text('directors')).startsWith('Directed by '));
+  assert.match(await text('facts'), new RegExp(`^${picked.year}, \\d`));
+  assert.equal(await page.locator('#link').getAttribute('href'), picked.url);
+  assert.match(await text('spoken'), new RegExp(`${picked.year}`), 'screen readers are told the pick');
+
+  const { grey, colour } = await posters();
+  assert.deepEqual([grey.title, colour.title], [title, title]);
+  assert.deepEqual([grey.left, grey.top, grey.height], [colour.left, colour.top, colour.height], 'the colour poster lies exactly over the grey one');
 });
 
-test('clicking again during a spin uses up no film, and muting stops the ticks at once', async () => {
+test('a reroll wipes back to black and white the way it came, moving things and never repainting', async () => {
+  await open({ still: false });
+  const first = await press('Pick a film');
+  const watch = page.evaluate(async () => {
+    const card = document.querySelector('.card');
+    const seen = { places: [], animated: new Set() };
+    while (document.getElementById('screen').dataset.state !== 'spin') await new Promise(requestAnimationFrame);
+    const until = performance.now() + 2500;
+    while (performance.now() < until) {
+      seen.places.push(card.getBoundingClientRect().left);
+      for (const animation of document.querySelector('#screen').getAnimations({ subtree: true })) {
+        if (animation.effect.target.closest('.card, .edge')) {
+          animation.effect.getKeyframes().flatMap(Object.keys).forEach((key) => seen.animated.add(key));
+        }
+      }
+      await new Promise(requestAnimationFrame);
+    }
+    return { places: seen.places, animated: [...seen.animated], width: card.offsetWidth, type: document.getElementById('screen').dataset.type };
+  });
+  await button('Reroll').click();
+  const { places, animated, width, type } = await watch;
+  // The card leaves to the right, then waits out of sight on the left.
+  const gone = places.findIndex((left) => left < -width / 2);
+  assert.ok(gone > 10, 'the wipe takes a while');
+  places.slice(1, gone).forEach((left, at) => assert.ok(left >= places[at] - 0.5, 'moves only to the right'));
+  assert.ok(places[gone - 1] > width / 2);
+  assert.equal(type, undefined, 'the controls are back to black and white too');
+  assert.deepEqual(animated.filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)), ['transform']);
+  await landed();
+  assert.notEqual(await text('title'), first);
+});
+
+test("the screen takes the poster's colour, with type that suits it, or cream when there is none", async () => {
+  const looks = async () => page.evaluate(() => {
+    const css = (selector, name) => getComputedStyle(document.querySelector(selector))[name];
+    return [css('.page', 'backgroundColor'), css('#title', 'color'), css('.foot', 'color')];
+  });
+  const [cream, dark, red, yellow] = ['rgb(241, 232, 212)', 'rgb(21, 19, 15)', 'rgb(138, 31, 31)', 'rgb(217, 182, 89)'];
+  const cases = [
+    [{ ground: '#8a1f1f', darkType: false }, [red, cream, cream]],
+    [{ ground: '#d9b659', darkType: true }, [yellow, dark, dark]],
+    [null, ['rgb(232, 223, 201)', dark, dark]],
+  ];
+  for (const [colour, expected] of cases) {
+    if (page) await page.context().close();
+    load = async () => ({ incomplete: false, films: [{ ...sampleFilms[0], colour }] });
+    await open();
+    await press('Pick a film');
+    assert.deepEqual(await looks(), expected);
+  }
+});
+
+test('names the director and three stars, two on a phone, and nothing it does not know', async () => {
+  const [airplane] = sampleFilms.filter(({ title }) => title === 'Airplane!');
+  const plain = async (id) => (await text(id)).replaceAll(' ', ' ');
+  load = async () => ({ incomplete: false, films: [airplane] });
+  await open();
+  await press('Pick a film');
+  assert.equal(await plain('directors'), 'Directed by Jim Abrahams, David Zucker and Jerry Zucker');
+  assert.equal(await plain('cast'), 'With Robert Hays, Julie Hagerty and Leslie Nielsen');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => document.getElementById('cast').textContent.endsWith('Julie Hagerty'));
+
+  await page.context().close();
+  load = async () => ({ incomplete: false, films: [{ ...airplane, year: null, runtime: null, directors: [], cast: [] }] });
+  await open();
+  await press('Pick a film');
+  assert.equal(await page.locator('#directors').isVisible(), false);
+  assert.equal(await page.locator('#cast').isVisible(), false);
+  assert.equal(await text('facts'), 'Runtime unknown');
+});
+
+test('clicking again during a spin uses up no film', async () => {
   load = async () => ({ films: sampleFilms.slice(0, 2), incomplete: false });
   await open({ still: false });
   await button('Pick a film').click();
-  await button('Pick a film').click({ force: true });
-  await button('Sound on').click();
-  const before = await sounds();
-  await page.waitForTimeout(1000);
-  assert.equal(await sounds(), before);
-  await picked();
-  assert.equal(await page.locator('.winner').count(), 1);
+  await page.locator('#main').dispatchEvent('click');
+  await page.locator('#main').press('Enter');
+  await landed();
   assert.equal(await text('main'), 'Reroll', 'the second film is still to come');
 });
 
 test('with reduced motion, the pick appears at once', async () => {
   await open();
   await button('Pick a film').click();
-  await picked(1000);
-});
-
-test('a browser with no sound can still pick', async () => {
-  await open({ noSound: true });
-  await press('Pick a film');
+  await landed(1000);
 });
 
 test('rerolls give every film once, then offer to start over; a reload also resets', async () => {
@@ -154,25 +218,26 @@ test('rerolls give every film once, then offer to start over; a reload also rese
   await everyFilm();
   await press('Start over');
   assert.equal(await button('Reroll').isVisible(), true);
+  assert.equal(await page.locator('#shorter-option').isVisible(), true);
 });
 
-test('shorter rerolls stay under two hours, then say when none are left', async () => {
+test('shorter picks stay under two hours, then say when none are left', async () => {
   load = async () => ({
     incomplete: false,
     films: [...sampleFilms, { ...sampleFilms[0], title: 'Mystery', runtime: null }, { ...sampleFilms[0], title: 'Two Hours', runtime: 120 }],
   });
   await open();
-  const first = await press('Pick a film');
-  await page.getByLabel('Shorter film').check();
-  const short = sampleFilms.filter((film) => film.runtime < 120 && film.title !== first).map((film) => film.title);
-  const seen = [];
-  for (let i = 0; i < short.length; i += 1) seen.push(await press('Reroll'));
+  await page.locator('#shorter-option').click();
+  const short = sampleFilms.filter((film) => film.runtime < 120).map((film) => film.title);
+  const seen = [await press('Pick a film')];
+  while (seen.length < short.length) seen.push(await press('Reroll'));
   assert.deepEqual(seen.toSorted(), short.toSorted());
 
   await button('Reroll').click();
   assert.match(await text('note'), /No films under 2 hours left/);
-  assert.equal(await text('headline'), seen.at(-1), 'the last pick stays put');
-  await page.getByLabel('Shorter film').uncheck();
+  assert.equal(await text('title'), seen.at(-1), 'the last pick stays put');
+  await page.locator('#shorter-option').click();
+  assert.equal(await text('note'), '');
   assert.ok(!seen.includes(await press('Reroll')));
 });
 
@@ -180,11 +245,13 @@ test('a list that fails to load says why, and Try again recovers', async () => {
   load = async () => { throw new AppError('Letterboxd refused to share the list (error 403).'); };
   await open();
   await button('Try again').waitFor();
-  assert.equal(await text('headline'), "The list didn't load");
+  assert.equal(await text('headline'), 'The list didn’t load');
   assert.equal(await text('detail'), 'Letterboxd refused to share the list (error 403).');
+  assert.equal(await page.locator('#shorter-option').isVisible(), false);
   load = async () => ({ films: sampleFilms, incomplete: true });
   await button('Try again').click();
   await button('Pick a film').waitFor();
+  assert.equal(await text('headline'), '');
   assert.match(await text('note'), /may miss a few/);
 });
 
@@ -192,16 +259,43 @@ test('when runtimes failed to load, it does not claim every shorter film is used
   load = async () => ({ incomplete: true, films: sampleFilms.slice(0, 2).map((film) => ({ ...film, runtime: null })) });
   await open();
   await press('Pick a film');
-  await page.getByLabel('Shorter film').check();
+  await page.locator('#shorter-option').click();
   await button('Reroll').click();
-  assert.match(await text('note'), /some runtimes didn't load/);
+  assert.match(await text('note'), /some runtimes didn’t load/);
 });
 
-test("shows TMDB's poster over the printed cover", async () => {
-  load = async () => ({ incomplete: false, films: [{ ...sampleFilms[0], poster: 'https://image.tmdb.org/t/p/w342/alien.svg' }] });
+test("shows TMDB's poster over the printed cover, larger in colour than in the reel", async () => {
+  load = async () => ({ incomplete: false, films: [{ ...sampleFilms[0], poster: '/alien.jpg' }] });
   await open({ poster: '<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513"><rect width="342" height="513"/></svg>' });
   await press('Pick a film');
-  await page.waitForFunction(() => document.querySelector('.winner img')?.naturalWidth === 342);
+  const sources = (selector) => page.locator(selector).evaluateAll((images) => images.map((image) => [image.src, image.naturalWidth]));
+  assert.deepEqual(await sources('.place img'), [['https://image.tmdb.org/t/p/w780/alien.jpg', 342]]);
+  assert.deepEqual((await sources('.frame img'))[0], ['https://image.tmdb.org/t/p/w500/alien.jpg', 342]);
+});
+
+test('a poster that fails to load leaves the printed cover with the title', async () => {
+  load = async () => ({ incomplete: false, films: [{ ...sampleFilms[0], poster: '/gone.jpg' }] });
+  await open();
+  assert.equal(await press('Pick a film'), 'Alien');
+  assert.equal(await page.locator('.cover img').count(), 0);
+  assert.equal(await page.locator('.place .cover-title').innerText(), 'Alien');
+});
+
+test('a slow poster holds the reveal for a moment, not for good', async () => {
+  load = async () => ({ incomplete: false, films: [{ ...sampleFilms[0], poster: '/slow.jpg' }] });
+  await open();
+  await page.route('https://image.tmdb.org/**', () => {}); // never answered
+  await button('Pick a film').click();
+  await landed(4000);
+});
+
+test('titles and names are shown as text, never run as a page', async () => {
+  const attack = '<img src=x onerror=alert(1)>';
+  load = async () => ({ incomplete: false, films: [{ ...sampleFilms[0], title: attack, directors: [attack], cast: [attack] }] });
+  await open();
+  assert.equal(await press('Pick a film'), attack);
+  assert.equal(await page.locator('.place .cover-title').innerText(), attack);
+  assert.equal(await page.locator('.strip img, .card img').count(), 0);
 });
 
 test('credits TMDB in the words and with the logo its terms ask for', async () => {
@@ -211,48 +305,43 @@ test('credits TMDB in the words and with the logo its terms ask for', async () =
   assert.ok(await footer.getByAltText('TMDB').evaluate((logo) => logo.naturalWidth) > 0);
 });
 
-test('a poster that fails to load leaves the printed cover with the title', async () => {
-  load = async () => ({ incomplete: false, films: [{ ...sampleFilms[0], poster: 'https://image.tmdb.org/t/p/w342/gone.jpg' }] });
-  await open();
-  assert.equal(await press('Pick a film'), 'Alien');
-  assert.equal(await page.locator('.cover img').count(), 0);
-  assert.equal(await page.locator('.winner .cover-title').isVisible(), true);
-});
-
-test('a film title is shown as text, never run as a page', async () => {
-  load = async () => ({ incomplete: false, films: [{ ...sampleFilms[0], title: '<img src=x onerror=alert(1)>' }] });
-  await open();
-  assert.equal(await press('Pick a film'), '<img src=x onerror=alert(1)>');
-  assert.equal(await page.locator('.winner .cover-title').innerText(), '<img src=x onerror=alert(1)>');
-  assert.equal(await page.locator('main img').count(), 0);
-});
-
-test('sound can be turned off, and stays off next time', async () => {
-  await open();
-  await press('Pick a film');
-  assert.ok(await sounds() > 0, 'landing makes a sound');
-  await button('Sound on').click();
-  const before = await sounds();
-  await press('Reroll');
-  assert.equal(await sounds(), before);
-  await page.reload();
-  await button('Sound off').waitFor();
-  await press('Pick a film');
-  assert.equal(await sounds(), 0);
-});
-
-test('everything fits on a phone and a laptop without scrolling', async () => {
-  for (const [width, height] of [[360, 740], [390, 844], [1280, 720]]) {
-    if (page) await page.context().close();
+test('nothing is cut off or on top of anything else, on phones and computers', async () => {
+  // Everything a visitor reads or presses that leaves the screen or its own box, or
+  // covers something else.
+  const misplaced = () => page.evaluate(() => {
+    const all = [...document.querySelectorAll('.words > *, #headline, #detail, #count, #note, #shorter-option, #main, footer')]
+      .filter((element) => element.getClientRects().length && element.textContent.trim() && !element.closest('[inert]'));
+    const box = (element) => element.getBoundingClientRect();
+    const name = (element) => element.id || element.className || element.tagName;
+    const cut = all.filter((element) => {
+      const { left, right, top, bottom } = box(element);
+      return left < 0 || top < 0 || right > innerWidth + 1 || bottom > innerHeight + 1 || element.scrollWidth > element.clientWidth + 1;
+    });
+    const covering = all.flatMap((a, at) => all.slice(at + 1)
+      .filter((b) => box(a).left < box(b).right - 1 && box(b).left < box(a).right - 1 && box(a).top < box(b).bottom - 1 && box(b).top < box(a).bottom - 1)
+      .map((b) => `${name(a)} on ${name(b)}`));
+    return [...cut.map(name), ...covering];
+  });
+  const long = {
+    ...sampleFilms[0],
+    title: 'The Assassination of Jesse James by the Coward Robert Ford',
+    directors: ['Michelangelo Antonioni', 'Federico Fellini', 'Pier Paolo Pasolini'],
+    cast: ['Mary Elizabeth Mastrantonio', 'Chiwetel Ejiofor', 'Mary Elizabeth Winstead'],
+  };
+  for (const [width, height] of [[360, 640], [375, 553], [390, 844], [844, 390], [1024, 768], [1280, 720], [3440, 1300]]) {
+    for (const films of [sampleFilms, [long], [{ ...long, title: 'Ran' }]]) {
+      if (page) await page.context().close();
+      load = async () => ({ films, incomplete: true });
+      await open({ width, height });
+      await button('Pick a film').waitFor();
+      assert.deepEqual(await misplaced(), [], `at rest, ${width}x${height}`);
+      const title = await press('Pick a film');
+      assert.deepEqual(await misplaced(), [], `${title}, ${width}x${height}`);
+    }
+    await page.context().close();
+    load = async () => { throw new AppError('That list is too long. This app handles up to 500 films.'); };
     await open({ width, height });
-    await press('Pick a film');
-    const outside = await page.evaluate(() => [...document.querySelectorAll('button, label, a, #headline, footer')]
-      .filter((element) => element.getClientRects().length)
-      .filter((element) => {
-        const { left, right, top, bottom } = element.getBoundingClientRect();
-        return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight;
-      })
-      .map((element) => element.id || element.tagName));
-    assert.deepEqual(outside, [], `off the screen at ${width}x${height}`);
+    await button('Try again').waitFor();
+    assert.deepEqual(await misplaced(), [], `failed to load, ${width}x${height}`);
   }
 });

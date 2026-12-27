@@ -38,10 +38,3 @@ export function buildReel({ lead, pool, winner, stopAt, length, random = Math.ra
   }
   return reel;
 }
-
-export function formatRuntime(minutes) {
-  if (minutes === null) return 'Runtime unknown';
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return [hours && `${hours}h`, rest && `${rest}m`].filter(Boolean).join(' ');
-}

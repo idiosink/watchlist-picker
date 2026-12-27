@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildReel, candidates, formatRuntime, isShorter } from '../public/picker.js';
+import { buildReel, candidates, isShorter } from '../public/picker.js';
 
 const film = (title, runtime) => ({ title, runtime });
 const short = film('Short', 119);
@@ -39,8 +39,4 @@ test('on a longer list, the winner shows up once near where the reel stops', () 
 
 test('the reel still fills when there is only one film to show', () => {
   assert.deepEqual(buildReel({ lead: [], pool: [short], winner: short, stopAt: 3, length: 5 }), Array(5).fill(short));
-});
-
-test('runtimes read naturally', () => {
-  assert.deepEqual([119, 120, 45, null].map(formatRuntime), ['1h 59m', '2h', '45m', 'Runtime unknown']);
 });

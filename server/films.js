@@ -1,8 +1,8 @@
 import { AppError } from './app-error.js';
 import { readList } from './letterboxd.js';
-import { lookUpFilm } from './tmdb.js';
+import { lookUpFilm, UNKNOWN } from './tmdb.js';
 
-const LOOKUPS_AT_ONCE = 8; // TMDB allows about 40 requests a second
+const LOOKUPS_AT_ONCE = 10; // TMDB allows about 40 requests a second
 const LOOKUPS_DEADLINE_MS = 20_000; // for the whole list; 62 films take about 2 seconds
 const HOUR = 3600;
 
@@ -44,10 +44,10 @@ export async function loadFilms({ listUrl, token: pastedToken, fetchFn = fetch, 
       if (error instanceof AppError) throw error;
       failures += 1;
       console.error(`TMDB lookup failed for ${slug}: ${error.message}`);
-      return { ...film, runtime: null, poster: null };
+      return { ...film, ...UNKNOWN };
     }
   });
-  if (failures === films.length) throw new AppError("TMDB didn't answer, so there are no covers or runtimes.");
+  if (failures === films.length) throw new AppError("TMDB didn't answer, so there are no posters or runtimes.");
   return { films, incomplete: failures > 0 };
 }
 

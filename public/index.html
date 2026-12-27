@@ -6,46 +6,57 @@
   <title>Watchlist Picker</title>
   <meta name="description" content="Spin the reel and watch what it lands on.">
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#2b0d14">
+  <meta name="theme-color" content="#0f0e0c">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaisei+Tokumin:wght@700;800&display=swap">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <div class="app">
-    <header>
-      <h1>Watchlist Picker</h1>
-      <button id="sound" class="quiet" type="button">Sound on</button>
-    </header>
+  <main id="screen" class="screen" data-state="loading">
+    <h1 class="unseen">Watchlist Picker</h1>
+    <p id="spoken" class="unseen" role="status"></p>
 
-    <main>
-      <div id="reel" class="reel" data-state="rest" aria-hidden="true">
-        <ul id="strip" class="strip"></ul>
-        <div class="marker"></div>
-      </div>
+    <div id="strip" class="strip" aria-hidden="true"><div class="spot"></div></div>
 
-      <div class="result" role="status">
-        <p id="headline" class="headline"></p>
-        <p class="detail"><span id="detail"></span> <a id="link" target="_blank" rel="noopener" hidden>See it on Letterboxd</a></p>
+    <div class="card" inert>
+      <div class="page">
+        <div class="inner">
+          <div class="place"></div>
+          <div class="words">
+            <h2 id="title"></h2>
+            <p id="directors" class="directors"></p>
+            <p id="cast" class="cast"></p>
+            <p class="facts"><span id="facts"></span> <a id="link" target="_blank" rel="noopener">See it on Letterboxd</a></p>
+          </div>
+        </div>
       </div>
+    </div>
+    <div class="edge"></div>
+    <div class="grain"></div>
 
-      <div class="controls">
-        <button id="main" class="primary" type="button" hidden>Pick a film</button>
-        <label id="shorter-option" class="option" hidden>
-          <input id="shorter" type="checkbox">
-          <span>Shorter film <small>under 2 hours</small></span>
-        </label>
-      </div>
+    <div class="notice" role="status">
+      <p id="headline" class="headline"></p>
+      <p id="detail"></p>
+    </div>
+
+    <div id="foot" class="foot">
+      <p id="count" class="count"></p>
       <p id="note" class="note" role="status"></p>
-    </main>
-
-    <footer>
-      <img src="/tmdb.svg" alt="TMDB" width="108" height="14">
-      <p>This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
-    </footer>
-  </div>
+      <div class="controls">
+        <label id="shorter-option" class="shorter" hidden>
+          <input id="shorter" type="checkbox">
+          <span>Shorter film</span>
+        </label>
+        <button id="main" type="button" hidden>Pick a film</button>
+      </div>
+      <footer>
+        <img src="/tmdb.svg" alt="TMDB" width="77" height="10">
+        This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+      </footer>
+    </div>
+  </main>
 </body>
 </html>
