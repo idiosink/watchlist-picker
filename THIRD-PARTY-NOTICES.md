@@ -29,3 +29,7 @@ SOFTWARE.
 ## code-review
 
 The Bugs and Proof reviewers in `.agents/skills/code-review/` were written for this template. Their approach draws on published review skills, with no text copied from them: the fresh-context reviewer and its "set aside" list from obra/superpowers (`requesting-code-review`), entry-point mapping and the closing "not reviewed" audit from getsentry/skills (`find-bugs`), confidence filtering from Anthropic's `code-review` plugin, and the test and silent-failure checks from Anthropic's `pr-review-toolkit`.
+
+## TMDB
+
+`public/tmdb.svg` is TMDB's logo, unmodified, from https://www.themoviedb.org/about/logos-attribution. TMDB requires applications that use its API to show it with the notice in the page footer.

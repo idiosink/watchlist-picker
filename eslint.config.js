@@ -14,4 +14,9 @@ export default [
     files: ['public/**'],
     languageOptions: { globals: globals.browser },
   },
+  {
+    // These pass functions into the page, which run in the browser.
+    files: ['test/browser/**'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 ];

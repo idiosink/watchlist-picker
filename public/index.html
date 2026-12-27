@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchlist Picker</title>
+  <meta name="description" content="Spin the reel and watch what it lands on.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0f0e0c">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaisei+Tokumin:wght@700;800&display=swap">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main id="screen" class="screen" data-state="loading">
+    <h1 class="unseen">Watchlist Picker</h1>
+    <p id="spoken" class="unseen" role="status"></p>
+
+    <div id="strip" class="strip" aria-hidden="true"><div class="spot"></div></div>
+
+    <div class="card" inert>
+      <div class="page">
+        <div class="inner">
+          <div class="place"></div>
+          <div class="words">
+            <h2 id="title"></h2>
+            <p id="directors" class="directors"></p>
+            <p id="cast" class="cast"></p>
+            <p class="facts"><span id="facts"></span> <a id="link" target="_blank" rel="noopener">See it on Letterboxd</a></p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="edge"></div>
+    <div class="grain"></div>
+
+    <div class="notice" role="status">
+      <p id="headline" class="headline"></p>
+      <p id="detail"></p>
+    </div>
+
+    <div id="foot" class="foot">
+      <p id="count" class="count"></p>
+      <p id="note" class="note" role="status"></p>
+      <div class="controls">
+        <label id="shorter-option" class="shorter" hidden>
+          <input id="shorter" type="checkbox">
+          <span>Shorter film</span>
+        </label>
+        <button id="main" type="button" hidden>Pick a film</button>
+      </div>
+      <footer>
+        <img src="/tmdb.svg" alt="TMDB" width="77" height="10">
+        This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+      </footer>
+    </div>
+  </main>
+</body>
+</html>

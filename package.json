@@ -8,12 +8,18 @@
     "node": "24.x"
   },
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\"",
+    "start": "node --env-file-if-exists=.env scripts/serve.js",
+    "demo": "node scripts/serve.js --demo",
+    "test": "node --test \"test/*.test.js\" \"test/browser/*.test.js\"",
     "lint": "eslint ."
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
-    "globals": "17.12.0"
+    "globals": "17.12.0",
+    "playwright-core": "1.66.1"
+  },
+  "dependencies": {
+    "jpeg-js": "0.4.4"
   }
 }

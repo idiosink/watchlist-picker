@@ -1,12 +1,12 @@
 {
   "template": false,
   "name": "Watchlist Picker",
-  "summary": "Picks a film to watch from one public Letterboxd list, with a CS:GO-style case opening that spins through the covers and stops on the pick.",
+  "summary": "Picks a film to watch from one public Letterboxd list, with a CS:GO-style case opening that rolls through the posters and stops on the pick.",
   "audience": "Sam, choosing something to watch from the list.",
-  "stack": "Plain JavaScript on Node 24 with no framework, hosted on Vercel, ESLint, Node's built-in test runner.",
+  "stack": "Plain JavaScript on Node 24 with no framework, hosted on Vercel. Films from Letterboxd, posters, credits and runtimes from TMDB. ESLint, Node's built-in test runner, Playwright.",
   "commands": {
     "install": "npm ci",
-    "run": "",
+    "run": "npm start",
     "test": "npm test",
     "lint": "npm run lint",
     "build": ""
