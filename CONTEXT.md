@@ -29,11 +29,11 @@ A reroll spins again. An optional "shorter film" checkbox beside the button limi
 
 The page in `public/` asks one Vercel function, `api/films.js`, for the whole list, and does the picking and the animation itself.
 
-The function reads every page of the Letterboxd list (`server/letterboxd.js`), then finds each film on TMDB by title and year (`server/tmdb.js`). Anything short of a clear match gets no poster, credits or runtime, because a wrong film is worse than a plain cover. It also works out the colour each poster is shown on (`server/colour.js`), because TMDB's picture server doesn't let a web page read its pictures' pixels. A complete answer is kept for an hour and a partial one for a minute, both by Vercel's cache and in the function's own memory, so repeated requests can't use up the other sites' limits. The TMDB key stays on the server.
+The function reads every page of the Letterboxd list (`server/letterboxd.js`), then finds each film on TMDB by title and year (`server/tmdb.js`). Anything short of a clear match gets no poster, credits or runtime, because a wrong film is worse than a plain cover. It also works out the colour each poster is shown on (`server/colour.js`), because TMDB's picture server doesn't let a web page read its pictures' pixels. A complete answer is kept for five minutes and a partial one for a minute, both by Vercel's cache and in the function's own memory, so repeated requests can't use up the other sites' limits. After that a visitor waits for a fresh one, and Vercel may bring out the last answer, up to a day old, only if the fresh one fails. The TMDB key stays on the server.
 
 `public/picker.js` holds the rules for choosing, apart from anything visual. `public/reel.js` is the black and white run of posters and `public/reveal.js` the colour that wipes over it. The wipe may only animate `transform`: the graphics card does that alone, and the versions that animated anything else stuttered. `server/local.js` runs the same app on this computer, with the headers from `vercel.json`.
 
-Not yet known: whether Letterboxd answers requests from Vercel's servers. It has only been tried from Sam's computer.
+Letterboxd answers requests from Vercel's servers, as of the first deployment on 2026-12-27. It could stop at any time.
 
 ## Decisions
 

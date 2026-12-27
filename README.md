@@ -36,7 +36,7 @@ On Vercel, import the repository and leave every build option as it is.
 
 ### Good to know
 
-- A change to the list shows up within about an hour, because each answer is kept that long. The first visit after a quiet spell can still show the older list once.
+- A change to the list shows up within about five minutes, because each answer is kept that long. After that, the next visit takes a few seconds while the app reads the list again. If the list can't be read at that moment, for example because Letterboxd is down, you usually get the last copy, up to a day old. Without one, the page says what went wrong.
 - A film shows a printed cover, no credits and "Runtime unknown" when TMDB has no clear match, for example two equally known films with the same title and year.
 - The list can hold up to 500 films. A longer one gets a message, not a partial list.
 - If the page says Letterboxd refused, Letterboxd is blocking the server. The app doesn't try to get around that.
