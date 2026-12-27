@@ -16,3 +16,6 @@ Thumbs.db
 .claude/settings.local.json
 
 # Stack-specific entries go below.
+node_modules/
+.vercel/
+__pycache__/

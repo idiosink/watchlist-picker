@@ -1,0 +1,19 @@
+{
+  "name": "watchlist-picker",
+  "version": "0.1.0",
+  "description": "Picks a film from a public Letterboxd list with a case-opening spin.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.12.0"
+  }
+}

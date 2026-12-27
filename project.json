@@ -1,14 +1,14 @@
 {
-  "template": true,
-  "name": "Project name",
-  "summary": "What this project does and who it serves.",
-  "audience": "Who uses it.",
-  "stack": "Languages, frameworks, and infrastructure.",
+  "template": false,
+  "name": "Watchlist Picker",
+  "summary": "Picks a film to watch from one public Letterboxd list, with a CS:GO-style case opening that spins through the covers and stops on the pick.",
+  "audience": "Sam, choosing something to watch from the list.",
+  "stack": "Plain JavaScript on Node 24 with no framework, hosted on Vercel, ESLint, Node's built-in test runner.",
   "commands": {
-    "install": "",
+    "install": "npm ci",
     "run": "",
-    "test": "",
-    "lint": "",
+    "test": "npm test",
+    "lint": "npm run lint",
     "build": ""
   }
 }
